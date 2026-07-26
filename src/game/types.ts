@@ -17,6 +17,29 @@ export type Cell = {
 
 export type Board = Cell[][]
 
+export type Player = 1 | 2
+export type Phase = 'place' | 'rotate' | 'gameover'
+
+export type CardData = {
+  id: string
+  topColor: Color
+  bottomColor: Color
+}
+
+export type Card = CardData & {
+  x: number // base x (0..10)
+  y: number // base y (even 0..20)
+  isRotated: boolean
+}
+
+export type GameState = {
+  currentPlayer: Player
+  phase: Phase
+  winner: Player | null
+  winningColor: Color | null
+  isInitialRotation?: boolean
+}
+
 export function createEmptyBoard(): Board {
   const b: Board = []
   for (let y = 0; y < HEIGHT; y++){
@@ -28,3 +51,4 @@ export function createEmptyBoard(): Board {
   }
   return b
 }
+

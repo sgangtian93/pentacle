@@ -1,42 +1,121 @@
-import { Board, createEmptyBoard, Cell, Color, WIDTH, HEIGHT } from './types'
+import { Board, createEmptyBoard, Cell, Color, WIDTH, HEIGHT, Card, CardData, GameState } from './types'
 
-export type Card = {
-  id: string
-  topColor: Color
-  bottomColor: Color
-  x: number // base x (even y)
-  y: number // base y (even)
-  isRotated: boolean
+export const CARD_TYPES: { topColor: Color; bottomColor: Color; isSameColor: boolean }[] = [
+  { topColor: 'red', bottomColor: 'red', isSameColor: true },
+  { topColor: 'red', bottomColor: 'blue', isSameColor: false },
+  { topColor: 'red', bottomColor: 'yellow', isSameColor: false },
+  { topColor: 'blue', bottomColor: 'red', isSameColor: false },
+  { topColor: 'blue', bottomColor: 'blue', isSameColor: true },
+  { topColor: 'blue', bottomColor: 'yellow', isSameColor: false },
+  { topColor: 'yellow', bottomColor: 'red', isSameColor: false },
+  { topColor: 'yellow', bottomColor: 'blue', isSameColor: false },
+  { topColor: 'yellow', bottomColor: 'yellow', isSameColor: true }
+]
+
+export function drawRandomCardData(idGenerator: () => string, sameColorWeight = 1, diffColorWeight = 2): CardData {
+  const weights = CARD_TYPES.map(t => t.isSameColor ? sameColorWeight : diffColorWeight)
+  const totalWeight = weights.reduce((a, b) => a + b, 0)
+  let rand = Math.random() * totalWeight
+
+  for (let i = 0; i < CARD_TYPES.length; i++) {
+    if (rand < weights[i]) {
+      return {
+        id: idGenerator(),
+        topColor: CARD_TYPES[i].topColor,
+        bottomColor: CARD_TYPES[i].bottomColor
+      }
+    }
+    rand -= weights[i]
+  }
+
+  const fallback = CARD_TYPES[0]
+  return { id: idGenerator(), topColor: fallback.topColor, bottomColor: fallback.bottomColor }
 }
 
-export function placeCard(board: Board, card: Card): { ok: boolean, reason?: string } {
+export function isBoardEmpty(board: Board): boolean {
+  for (let y = 0; y < HEIGHT; y++) {
+    for (let x = 0; x < WIDTH; x++) {
+      if (board[y][x].occupied) return false
+    }
+  }
+  return true
+}
+
+export function isAdjacentToPlacedCard(board: Board, x: number, y: number): boolean {
+  const cellsToCheck = [{ x, y }, { x, y: y + 1 }]
+  for (const c of cellsToCheck) {
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dy = -1; dy <= 1; dy++) {
+        if (dx === 0 && dy === 0) continue
+        const nx = c.x + dx
+        const ny = c.y + dy
+        if (nx >= 0 && nx < WIDTH && ny >= 0 && ny < HEIGHT) {
+          if ((nx === x && ny === y) || (nx === x && ny === y + 1)) continue
+          if (board[ny][nx].occupied) {
+            return true
+          }
+        }
+      }
+    }
+  }
+  return false
+}
+
+export function canPlaceCardAt(board: Board, x: number, y: number): boolean {
+  if (x < 0 || x >= WIDTH || y < 0 || y + 1 >= HEIGHT) return false
+  if (y % 2 !== 0) return false
+  if (board[y][x].occupied || board[y + 1][x].occupied) return false
+
+  if (isBoardEmpty(board)) {
+    return x === 5 && y === 10
+  }
+
+  return isAdjacentToPlacedCard(board, x, y)
+}
+
+export function getValidPlacementCells(board: Board): { x: number; y: number }[] {
+  const valid: { x: number; y: number }[] = []
+  for (let y = 0; y < HEIGHT; y += 2) {
+    for (let x = 0; x < WIDTH; x++) {
+      if (canPlaceCardAt(board, x, y)) {
+        valid.push({ x, y })
+      }
+    }
+  }
+  return valid
+}
+
+export function placeCard(board: Board, card: Card): { ok: boolean; reason?: string } {
   const { x, y } = card
-  if (x < 0 || x >= WIDTH || y < 0 || y >= HEIGHT) return { ok:false, reason: 'out of bounds' }
-  if (y % 2 !== 0) return { ok:false, reason: 'y must be even as base' }
-  if (y + 1 >= HEIGHT) return { ok:false, reason: 'no space for bottom cell' }
+  if (!canPlaceCardAt(board, x, y)) {
+    return { ok: false, reason: 'Invalid position or not adjacent' }
+  }
+
   const top = board[y][x]
-  const bottom = board[y+1][x]
-  if (top.occupied || bottom.occupied) return { ok:false, reason: 'cell occupied' }
-  // place stones
+  const bottom = board[y + 1][x]
+
   top.occupied = true
   top.stone = { color: card.topColor, cardId: card.id }
   bottom.occupied = true
   bottom.stone = { color: card.bottomColor, cardId: card.id }
-  return { ok:true }
+
+  return { ok: true }
 }
 
-export function rotateCard(board: Board, card: Card){
+export function rotateCard(board: Board, card: Card): { ok: boolean } {
   const temp = card.topColor
   card.topColor = card.bottomColor
   card.bottomColor = temp
   card.isRotated = !card.isRotated
-  // reflect on board
+
   const top = board[card.y][card.x]
-  const bottom = board[card.y+1][card.x]
-  if (top && bottom){
+  const bottom = board[card.y + 1][card.x]
+  if (top && bottom) {
     top.stone = { color: card.topColor, cardId: card.id }
     bottom.stone = { color: card.bottomColor, cardId: card.id }
   }
+
+  return { ok: true }
 }
 
 const winDirs = [
@@ -46,15 +125,15 @@ const winDirs = [
   { dx: 1, dy: -1 }
 ]
 
-function inBounds(x:number,y:number){
-  return x>=0 && x<WIDTH && y>=0 && y<HEIGHT
+function inBounds(x: number, y: number) {
+  return x >= 0 && x < WIDTH && y >= 0 && y < HEIGHT
 }
 
-function countDirection(board: Board, x:number, y:number, dx:number, dy:number, color:Color){
+function countDirection(board: Board, x: number, y: number, dx: number, dy: number, color: Color) {
   let cnt = 0
   let cx = x + dx
   let cy = y + dy
-  while (inBounds(cx,cy)){
+  while (inBounds(cx, cy)) {
     const c = board[cy][cx]
     if (c.stone && c.stone.color === color) cnt++
     else break
@@ -64,27 +143,64 @@ function countDirection(board: Board, x:number, y:number, dx:number, dy:number, 
   return cnt
 }
 
-export function checkWinAfterUpdate(board: Board, updatedCells: {x:number,y:number}[]): { win:boolean, color?: Color }{
-  for (const cell of updatedCells){
+export function checkWinAfterUpdate(board: Board, updatedCells: { x: number; y: number }[]): { win: boolean; color?: Color } {
+  for (const cell of updatedCells) {
     const { x, y } = cell
     const baseCell = board[y][x]
     if (!baseCell.stone) continue
     const color = baseCell.stone.color
-    for (const d of winDirs){
+    for (const d of winDirs) {
       const pos = countDirection(board, x, y, d.dx, d.dy, color)
       const neg = countDirection(board, x, y, -d.dx, -d.dy, color)
       const total = 1 + pos + neg
-      if (total >= 5) return { win:true, color }
+      if (total >= 5) return { win: true, color }
     }
   }
-  return { win:false }
+  return { win: false }
 }
 
-export function getUpdatedCellsForCard(card: Card){
-  return [ { x: card.x, y: card.y }, { x: card.x, y: card.y+1 } ]
+export function getUpdatedCellsForCard(card: Card) {
+  return [{ x: card.x, y: card.y }, { x: card.x, y: card.y + 1 }]
 }
 
-// Export a small helper to create a card
-export function createCard(id:string, topColor:Color, bottomColor:Color, x:number, y:number){
-  return { id, topColor, bottomColor, x, y, isRotated:false } as Card
+export function setupInitialGame() {
+  const board = createEmptyBoard()
+  let seq = 1
+  const generateId = () => `card_${seq++}_${Date.now()}`
+
+  // Center card automatically placed
+  const initialCardData = drawRandomCardData(generateId)
+  const initialCard: Card = {
+    ...initialCardData,
+    x: 5,
+    y: 10,
+    isRotated: false
+  }
+
+  placeCard(board, initialCard)
+
+  const placedCards: Card[] = [initialCard]
+
+  const nextCards: CardData[] = [
+    drawRandomCardData(generateId),
+    drawRandomCardData(generateId),
+    drawRandomCardData(generateId)
+  ]
+
+  const gameState: GameState = {
+    currentPlayer: 1,
+    phase: 'rotate',
+    winner: null,
+    winningColor: null,
+    isInitialRotation: true
+  }
+
+  return {
+    board,
+    nextCards,
+    placedCards,
+    gameState,
+    generateId
+  }
 }
+
