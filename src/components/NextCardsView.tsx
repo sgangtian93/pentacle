@@ -2,9 +2,14 @@ import React from 'react'
 import { CardData, Color } from '../game/types'
 
 type Props = {
-  nextCards: CardData[]
+  nextCards: CardData[]   // 次に使うカード3枚
 }
 
+/**
+ * 色ごとの表示スタイル
+ * - bg: 背景色
+ * - label: 表示ラベル（赤/青/黄）
+ */
 const colorMap: Record<Color, { bg: string, label: string }> = {
   red: { bg: '#ef4444', label: '赤' },
   blue: { bg: '#3b82f6', label: '青' },
@@ -13,13 +18,26 @@ const colorMap: Record<Color, { bg: string, label: string }> = {
 
 export const NextCardsView: React.FC<Props> = ({ nextCards }) => {
   return (
-    <div style={{ display: 'flex', gap: '16px', alignItems: 'center', margin: '12px 0' }}>
-      <div style={{ fontWeight: 'bold', fontSize: '14px', color: '#4b5563' }}>NEXTカード:</div>
+    <div
+      style={{
+        display: 'flex',
+        gap: '16px',
+        alignItems: 'center',
+        margin: '12px 0'
+      }}
+    >
+      {/* タイトル */}
+      <div style={{ fontWeight: 'bold', fontSize: '14px', color: '#4b5563' }}>
+        NEXTカード:
+      </div>
+
+      {/* カード3枚の表示 */}
       <div style={{ display: 'flex', gap: '12px' }}>
         {nextCards.map((card, idx) => (
           <div
             key={card.id || idx}
             style={{
+              // 一番左のカード（NEXT1）は強調表示
               border: idx === 0 ? '2px solid #2563eb' : '1px solid #d1d5db',
               borderRadius: '8px',
               padding: '6px 8px',
@@ -33,9 +51,18 @@ export const NextCardsView: React.FC<Props> = ({ nextCards }) => {
               transition: 'all 0.2s ease'
             }}
           >
-            <div style={{ fontSize: '11px', fontWeight: 'bold', color: idx === 0 ? '#1d4ed8' : '#6b7280' }}>
+            {/* カード番号表示 */}
+            <div
+              style={{
+                fontSize: '11px',
+                fontWeight: 'bold',
+                color: idx === 0 ? '#1d4ed8' : '#6b7280'
+              }}
+            >
               {idx === 0 ? 'NEXT 1 (設置)' : `NEXT ${idx + 1}`}
             </div>
+
+            {/* 上色の丸 */}
             <div
               style={{
                 width: '32px',
@@ -54,6 +81,8 @@ export const NextCardsView: React.FC<Props> = ({ nextCards }) => {
             >
               {colorMap[card.topColor].label}
             </div>
+
+            {/* 下色の丸 */}
             <div
               style={{
                 width: '32px',

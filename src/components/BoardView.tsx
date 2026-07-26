@@ -10,6 +10,12 @@ type Props = {
   onRotateCard?: (cardId: string) => void
 }
 
+/**
+ * 色ごとの UI スタイル
+ * - bg: 石の背景色
+ * - text: 文字色
+ * - label: 表示ラベル（赤/青/黄）
+ */
 const colorStyleMap: Record<Color, { bg: string; text: string; label: string }> = {
   red: { bg: '#ef4444', text: '#ffffff', label: '赤' },
   blue: { bg: '#3b82f6', text: '#ffffff', label: '青' },
@@ -24,20 +30,25 @@ export const BoardView: React.FC<Props> = ({
   onCellClick,
   onRotateCard
 }) => {
+  // 配置フェーズ時に、マウスが乗っている「カードの基点位置」を記録
   const [hoverPos, setHoverPos] = useState<{ x: number; y: number } | null>(null)
 
+  // (x,y) がカードの基点として配置可能かどうか
   const isValidBase = (x: number, y: number) => {
     return validPlacements.some(p => p.x === x && p.y === y)
   }
 
-  // Check if cell is top or bottom of a valid placement card being hovered
+  /**
+   * ホバー中のカード配置位置の「上マス or 下マス」かどうか
+   * カードは縦2マスなので、hoverPos.y と hoverPos.y+1 をハイライトする
+   */
   const isHoveredPlacement = (x: number, y: number) => {
     if (!hoverPos) return false
     if (hoverPos.x !== x) return false
     return y === hoverPos.y || y === hoverPos.y + 1
   }
 
-  const height = board.length // 22
+  const height = board.length  // 22
   const width = board[0]?.length || 11 // 11
 
   return (
@@ -63,8 +74,14 @@ export const BoardView: React.FC<Props> = ({
             const hasStone = cell.occupied && cell.stone
             const cardId = cell.stone?.cardId
 
+            /**
+             * セルをクリックしたときの処理
+             * - 配置フェーズ → カード配置
+             * - 回転フェーズ → カード回転
+             */
             const handlePointerDown = (e: React.PointerEvent) => {
               e.preventDefault()
+
               if (phase === 'place' && validBase && onCellClick) {
                 onCellClick(x, y)
               } else if (phase === 'rotate' && cardId && onRotateCard) {
@@ -72,20 +89,24 @@ export const BoardView: React.FC<Props> = ({
               }
             }
 
+            // セルの見た目（背景色・枠線・カーソル）
             let bg = '#1f2937'
             let border = '1px solid #4b5563'
             let cursor = 'default'
 
             if (phase === 'place') {
               if (validBase) {
+                // 配置可能マス（青い破線）
                 border = '2px dashed #60a5fa'
                 bg = '#1e3a8a'
                 cursor = 'pointer'
               }
               if (hovered) {
+                // ホバー中のカード2マスを濃い青でハイライト
                 bg = '#2563eb'
               }
             } else if (phase === 'rotate' && cardId) {
+              // 回転フェーズではカードの石があるマスをオレンジ枠に
               border = '2px solid #f59e0b'
               cursor = 'pointer'
             }
@@ -119,6 +140,7 @@ export const BoardView: React.FC<Props> = ({
                 aria-label={`cell-${x}-${y}`}
               >
                 {hasStone ? (
+                  // 石がある場合 → 色付き丸を描画
                   <div
                     style={{
                       width: '28px',
@@ -137,6 +159,7 @@ export const BoardView: React.FC<Props> = ({
                     {colorStyleMap[cell.stone!.color].label}
                   </div>
                 ) : validBase ? (
+                  // 配置可能マスには「＋」マークを表示
                   <span style={{ color: '#93c5fd', fontSize: '10px', fontWeight: 'bold' }}>＋</span>
                 ) : null}
               </div>
@@ -147,4 +170,3 @@ export const BoardView: React.FC<Props> = ({
     </div>
   )
 }
-

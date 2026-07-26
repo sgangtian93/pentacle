@@ -17,21 +17,29 @@ import {
 } from './game'
 
 export default function App() {
+  // ゲーム全体の状態を保持
   const [game, setGame] = useState(() => setupInitialGame())
+
+  // DOM 盤面か Canvas 盤面かを切り替える
   const [useCanvas, setUseCanvas] = useState(false)
 
+  // ゲーム状態を分割して使いやすくする
   const { board, nextCards, placedCards, gameState, generateId } = game
 
+  // 配置可能マスを計算（board または phase が変わった時だけ再計算）
   const validPlacements = useMemo(() => {
     if (gameState.phase !== 'place') return []
     return getValidPlacementCells(board)
   }, [board, gameState.phase])
 
+  // カード配置処理
   const handlePlaceCard = (x: number, y: number) => {
     if (gameState.phase !== 'place') return
+
     const currentCardData = nextCards[0]
     if (!currentCardData) return
 
+    // 配置するカードデータを作成
     const cardToPlace: Card = {
       ...currentCardData,
       x,
@@ -44,9 +52,12 @@ export default function App() {
 
     if (res.ok) {
       const newPlacedCards = [...placedCards, cardToPlace]
+
+      // 勝敗判定（このカードが影響するセルだけチェック）
       const win = checkWinAfterUpdate(newBoard, getUpdatedCellsForCard(cardToPlace))
 
       if (win.win) {
+        // 勝利時はゲームオーバーへ
         setGame({
           ...game,
           board: newBoard,
@@ -59,6 +70,7 @@ export default function App() {
           }
         })
       } else {
+        // 配置後は回転フェーズへ
         setGame({
           ...game,
           board: newBoard,
@@ -72,12 +84,12 @@ export default function App() {
     }
   }
 
+  // ターン終了処理（カード補充＋プレイヤー交代）
   const handleEndTurn = (updatedBoard = board, updatedPlaced = placedCards) => {
-    // Shift next cards
     const newNextCards = [
       nextCards[1],
       nextCards[2],
-      drawRandomCardData(generateId)
+      drawRandomCardData(generateId) // 新しいカードを補充
     ]
 
     setGame({
@@ -94,8 +106,10 @@ export default function App() {
     })
   }
 
+  // カード回転処理
   const handleRotateCard = (cardId: string) => {
     if (gameState.phase !== 'rotate') return
+
     const card = placedCards.find(c => c.id === cardId)
     if (!card) return
 
@@ -105,6 +119,7 @@ export default function App() {
     const win = checkWinAfterUpdate(newBoard, getUpdatedCellsForCard(card))
 
     if (win.win) {
+      // 回転で勝利した場合
       setGame({
         ...game,
         board: newBoard,
@@ -116,7 +131,7 @@ export default function App() {
         }
       })
     } else if (gameState.isInitialRotation) {
-      // 1ターン目は回転選択後、そのままプレイヤー2のカード配置フェーズへ移行
+      // 初期カードの回転フェーズは特殊処理：プレイヤー2の配置フェーズへ
       setGame({
         ...game,
         board: newBoard,
@@ -129,12 +144,13 @@ export default function App() {
         }
       })
     } else {
+      // 通常の回転フェーズはターン終了
       handleEndTurn(newBoard, [...placedCards])
     }
   }
 
+  // 初期回転フェーズをスキップ
   const handleSkipInitialRotation = () => {
-    // 1ターン目のスキップ時、そのままプレイヤー2のカード配置フェーズへ移行
     setGame({
       ...game,
       gameState: {
@@ -147,10 +163,12 @@ export default function App() {
     })
   }
 
+  // ゲームリセット
   const handleReset = () => {
     setGame(setupInitialGame())
   }
 
+  // 色名の日本語ラベル
   const colorLabels: Record<Color, string> = {
     red: '赤',
     blue: '青',
@@ -159,14 +177,17 @@ export default function App() {
 
   return (
     <div style={{ padding: '16px', maxWidth: '800px', margin: '0 auto', fontFamily: 'sans-serif' }}>
+      {/* ヘッダー */}
       <header style={{ marginBottom: '16px', borderBottom: '1px solid #e5e7eb', paddingBottom: '8px' }}>
-        <h1 style={{ margin: '0 0 8px 0', fontSize: '24px', color: '#111827' }}>PENTACLE III — ブラウザ対戦</h1>
+        <h1 style={{ margin: '0 0 8px 0', fontSize: '24px', color: '#111827' }}>
+          PENTACLE III — ブラウザ対戦
+        </h1>
         <p style={{ margin: 0, fontSize: '13px', color: '#6b7280' }}>
           実装盤面: {WIDTH} × {HEIGHT} | 自動中央初期配置済 | 2人ローカル対戦
         </p>
       </header>
 
-      {/* 勝敗判定表示 */}
+      {/* 勝敗表示 */}
       {gameState.phase === 'gameover' && (
         <div
           style={{
@@ -201,7 +222,7 @@ export default function App() {
         </div>
       )}
 
-      {/* ゲーム進行・プレイヤー手番状況 */}
+      {/* 手番・フェーズ表示 */}
       {gameState.phase !== 'gameover' && (
         <div
           style={{
@@ -212,10 +233,13 @@ export default function App() {
             marginBottom: '16px'
           }}
         >
+          {/* プレイヤー表示 */}
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <div style={{ fontSize: '18px', fontWeight: 'bold', color: '#1f2937' }}>
               ターン: プレイヤー {gameState.currentPlayer}
             </div>
+
+            {/* フェーズ表示 */}
             <div style={{ fontSize: '14px', fontWeight: 'bold', color: gameState.phase === 'place' ? '#2563eb' : '#d97706' }}>
               {gameState.isInitialRotation
                 ? '【初期カード回転選択】'
@@ -225,18 +249,18 @@ export default function App() {
             </div>
           </div>
 
+          {/* 説明文 */}
           <div style={{ marginTop: '8px', fontSize: '13px', color: '#4b5563' }}>
             {gameState.isInitialRotation ? (
-              <span>中央に自動配置された初期カードをタップして180度回転させるか、「回転せずにカード配置へ」を押してください。</span>
+              <span>中央の初期カードを回転するか、スキップしてプレイヤー2の配置フェーズへ進んでください。</span>
             ) : gameState.phase === 'place' ? (
-              <span>青い破線枠（＋マーク）の配置可能マスをタップしてカードを置いてください。</span>
+              <span>青い破線枠の配置可能マスをタップしてカードを置いてください。</span>
             ) : (
-              <span>
-                盤面のカードをタップして180度回転させるか、回転させずに「回転せずにターン終了」を押してください。
-              </span>
+              <span>盤面のカードをタップして回転するか、回転せずにターン終了してください。</span>
             )}
           </div>
 
+          {/* 回転フェーズのボタン */}
           {gameState.phase === 'rotate' && (
             <div style={{ marginTop: '12px' }}>
               <button
@@ -277,6 +301,7 @@ export default function App() {
         >
           {useCanvas ? 'DOM 表示に切替' : 'Canvas 表示に切替'}
         </button>
+
         <button
           onClick={handleReset}
           style={{
@@ -309,4 +334,3 @@ export default function App() {
     </div>
   )
 }
-
