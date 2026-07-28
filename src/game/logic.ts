@@ -101,9 +101,9 @@ export function canPlaceCardAt(board: Board, x: number, y: number): boolean {
   if (y % 2 !== 0) return false
   if (board[y][x].occupied || board[y + 1][x].occupied) return false
 
-  // 初手は中央固定
+  // 初手は中央固定 (9x14盤面の中央 x=4, y=6)
   if (isBoardEmpty(board)) {
-    return x === 5 && y === 10
+    return x === 4 && y === 6
   }
 
   // それ以降は隣接必須
@@ -245,12 +245,12 @@ export function setupInitialGame() {
   let seq = 1
   const generateId = () => `card_${seq++}_${Date.now()}`
 
-  // 中央カード自動配置
+  // 中央カード自動配置 (9x14盤面の中央 x=4, y=6)
   const initialCardData = drawRandomCardData(generateId)
   const initialCard: Card = {
     ...initialCardData,
-    x: 5,
-    y: 10,
+    x: 4,
+    y: 6,
     isRotated: false
   }
 

@@ -1,10 +1,9 @@
 @echo off
-chcp 65001 > nul
-echo 開発サーバー(ポート5173)を停止しています...
+echo Stopping Vite development server on port 5173...
 
-for /f "tokens=5" %%a in ('netstat -aon ^| findstr 5173') do (
+for /f "tokens=5" %%a in ('netstat -aon ^| findstr 5173 ^| findstr LISTENING') do (
     taskkill /f /pid %%a
 )
 
-echo サーバーを停止しました。
+echo Server stopped.
 pause

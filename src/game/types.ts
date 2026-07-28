@@ -1,9 +1,11 @@
-// 盤面の横幅（11マス）
-export const WIDTH = 11
+// 盤面の横幅（9マス）
+export const WIDTH = 9
 
-// 盤面の縦幅（22マス）
+// 盤面の縦幅（14マス）
 // カードは縦2マスなので、偶数行に置く設計
-export const HEIGHT = 22
+export const HEIGHT = 14
+
+
 
 // カードや石の色
 export type Color = 'red' | 'blue' | 'yellow'
