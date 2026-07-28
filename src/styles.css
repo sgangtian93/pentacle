@@ -51,3 +51,45 @@
 .cell {
   touch-action: none;
 }
+
+/* --- 全体のレイアウト設定 --- */
+.app-container {
+  padding: 16px;
+  max-width: 1024px;
+  margin: 0 auto;
+  font-family: system-ui, -apple-system, sans-serif;
+  box-sizing: border-box;
+}
+
+.game-layout {
+  display: flex;
+  gap: 24px;
+  flex-direction: row; /* デフォルト（PC）は横並び */
+  align-items: flex-start;
+}
+
+.main-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.sidebar-content {
+  width: 340px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* スマホやタブレットなど画面幅が768px以下のレイアウト調整 */
+@media (max-width: 768px) {
+  .game-layout {
+    flex-direction: column; /* 縦並びに切り替え */
+    gap: 16px;
+  }
+
+  .sidebar-content {
+    width: 100%;
+  }
+}
+
