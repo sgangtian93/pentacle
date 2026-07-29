@@ -1,4 +1,4 @@
-# PENTACLE III — ブラウザ プロトタイプ
+# PENTACLE III — pentacle
 
 開発環境: Vite + React + TypeScript
 

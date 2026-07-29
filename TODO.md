@@ -1,4 +1,4 @@
-# ToDo - PENTACLE III ブラウザ版
+# ToDo - PENTACLE III (pentacle)
 
 ## 優先 (C: フル対応)
 - [ ] レスポンシブUI実装（PC / モバイル）
