@@ -1,40 +1,53 @@
-import React, { useState, useMemo, useRef } from 'react'
+import React, { useState, useMemo, useRef, useEffect } from 'react'
 import { BoardView } from './components/BoardView'
-import { CanvasBoard } from './components/CanvasBoard'
 import { NextCardsView } from './components/NextCardsView'
 import {
   setupInitialGame,
   placeCard,
-  rotateCard,
   checkWinAfterUpdate,
   getUpdatedCellsForCard,
   getValidPlacementCells,
   drawRandomCardData,
   WIDTH,
   HEIGHT,
+  NEXT_CARD_COUNT,
+  WIN_LENGTH,
   Card,
   Color
 } from './game'
 
-// コンポーネント初期化時に一度だけ実行（generateId と gameState を安全に分離する）
 const _initialGame = setupInitialGame()
 const _initialGameState = (({ generateId: _, ...rest }) => rest)(_initialGame)
 const _initialGenerateId = _initialGame.generateId
 
+// history に保存するゲーム状態のスナップショット型
+type GameSnapshot = Omit<ReturnType<typeof setupInitialGame>, 'generateId'>
+
 export default function App() {
   // ゲーム全体の状態（generateId は含まない純粋なシリアライズ可能な状態）
   const [game, setGame] = useState(() => _initialGameState)
+
+  // iOSでページ全体がドラッグスクロールされないようにtouchmoveをグローバルに無効化
+  useEffect(() => {
+    const preventScroll = (e: TouchEvent) => {
+      e.preventDefault()
+    }
+    // passive: false が必須（trueだとpreventDefaultが無効になる）
+    document.addEventListener('touchmove', preventScroll, { passive: false })
+    return () => {
+      document.removeEventListener('touchmove', preventScroll)
+    }
+  }, [])
 
   // generateId は JSON シリアライズできないため useRef で管理する
   // Undo しても useRef はリセットされないので安全に使い続けられる
   const generateIdRef = useRef<() => string>(_initialGenerateId)
 
   // ゲームの履歴スタック（「一手戻す」機能用）
-  const [history, setHistory] = useState<any[]>([])
+  const [history, setHistory] = useState<GameSnapshot[]>([])
 
-  // DOM 盤面か Canvas 盤面かを切り替える (デフォルト: false DOM)
-  const [useCanvas] = useState(false)
-
+  // 回転フェーズで選択中のカードID
+  const [selectedCardId, setSelectedCardId] = useState<string | null>(null)
 
   // 履歴保存処理（generateId を除いた純粋なゲーム状態のみ保存）
   const saveHistory = () => {
@@ -47,6 +60,7 @@ export default function App() {
     const previousGame = history[history.length - 1]
     setHistory(prev => prev.slice(0, -1))
     setGame(previousGame)
+    setSelectedCardId(null)
   }
 
   // ゲーム状態を分割して使いやすくする
@@ -77,7 +91,9 @@ export default function App() {
       isRotated: false
     }
 
-    const newBoard = [...board]
+    // Cell オブジェクトまで含めた完全な深いコピーを作成する
+    // （行コピーのみでは placeCard による Cell の直接変更が履歴を破壊する）
+    const newBoard = board.map(row => row.map(cell => ({ ...cell })))
     const res = placeCard(newBoard, cardToPlace)
 
     if (res.ok) {
@@ -116,10 +132,10 @@ export default function App() {
 
   // ターン終了処理（カード補充＋プレイヤー交代）
   const handleEndTurn = (updatedBoard = board, updatedPlaced = placedCards) => {
+    // 先頭を捨てて末尾に新カードを補充（NEXT_CARD_COUNT 枚を維持）
     const newNextCards = [
-      nextCards[1],
-      nextCards[2],
-      drawRandomCardData(generateIdRef.current) // useRef のID生成器を使用（Undo後も安全）
+      ...nextCards.slice(1),
+      drawRandomCardData(generateIdRef.current)
     ]
 
     setGame({
@@ -136,7 +152,26 @@ export default function App() {
     })
   }
 
-  // カード回転処理
+  // カード選択（回転フェーズ）
+  const handleSelectCard = (cardId: string | null) => {
+    setSelectedCardId(cardId)
+  }
+
+  // 選択中のカードを回転してターン終了
+  const handleConfirmRotate = () => {
+    if (selectedCardId) {
+      handleRotateCard(selectedCardId)
+      setSelectedCardId(null)
+    } else {
+      // カード未選択の場合はそのままターン終了
+      if (gameState.isInitialRotation) {
+        handleSkipInitialRotation()
+      } else {
+        handleEndTurn()
+      }
+    }
+  }
+
   const handleRotateCard = (cardId: string) => {
     if (gameState.phase !== 'rotate') return
 
@@ -146,7 +181,8 @@ export default function App() {
     // 現在の状態を履歴に記録
     saveHistory()
 
-    const newBoard = [...board]
+    // Cell オブジェクトまで含めた完全な深いコピー
+    const newBoard = board.map(row => row.map(cell => ({ ...cell })))
     // カードオブジェクトをイミュータブルに更新（元の card を直接変更しない）
     const updatedCard: Card = {
       ...card,
@@ -154,12 +190,10 @@ export default function App() {
       bottomColor: card.topColor,
       isRotated: !card.isRotated
     }
-    // rotateCard は board のセルを更新する（card は新オブジェクトなので直接渡せないため手動でセルを更新）
+    // newBoard の該当セルを新しい stone で更新（Cell 参照を差し替え）
     const top = newBoard[updatedCard.y][updatedCard.x]
     const bottom = newBoard[updatedCard.y + 1][updatedCard.x]
     if (top && bottom) {
-      newBoard[updatedCard.y] = [...newBoard[updatedCard.y]]
-      newBoard[updatedCard.y + 1] = [...newBoard[updatedCard.y + 1]]
       newBoard[updatedCard.y][updatedCard.x] = { ...top, stone: { color: updatedCard.topColor, cardId: updatedCard.id } }
       newBoard[updatedCard.y + 1][updatedCard.x] = { ...bottom, stone: { color: updatedCard.bottomColor, cardId: updatedCard.id } }
     }
@@ -247,25 +281,26 @@ export default function App() {
       <div className="game-layout">
         {/* 盤面描画（メインコンテンツ） */}
         <div className="main-content">
-          {useCanvas ? (
-            <CanvasBoard board={board} />
-          ) : (
-            <BoardView
-              board={board}
-              phase={gameState.phase}
-              validPlacements={validPlacements}
-              placedCards={placedCards}
-              onCellClick={handlePlaceCard}
-              onRotateCard={handleRotateCard}
-            />
-          )}
+          <BoardView
+            board={board}
+            phase={gameState.phase}
+            validPlacements={validPlacements}
+            placedCards={placedCards}
+            selectedCardId={selectedCardId}
+            onCellClick={handlePlaceCard}
+            onSelectCard={handleSelectCard}
+          />
         </div>
 
         {/* 操作・状態（サイドバー） */}
         <div className="sidebar-content">
           {/* スマホ用上部グループ（ネクストカード表示のみ） */}
           <div className="mobile-top-group">
-            <NextCardsView nextCards={nextCards} />
+            <NextCardsView
+              nextCards={nextCards}
+              currentPlayer={gameState.currentPlayer}
+              isInitialRotation={!!gameState.isInitialRotation}
+            />
           </div>
 
           {/* スマホ用下部グループ（手番・フェーズ表示 ＋ リスタート・一手戻すボタン） */}
@@ -273,7 +308,7 @@ export default function App() {
             {/* 勝敗表示 */}
             {gameState.phase === 'gameover' && (
               <div
-                className="glass-panel-dark"
+                className="glass-panel"
                 style={{
                   backgroundColor: '#dcfce7',
                   border: '2px solid #22c55e',
@@ -285,10 +320,10 @@ export default function App() {
                 }}
               >
                 <h2 style={{ margin: '0 0 6px 0', color: '#15803d', fontSize: '16px' }}>
-                  🎉 プレイヤー {gameState.winner} の勝利！
+                  🎉 プレイヤー{gameState.winner === 1 ? '１' : '２'} の勝利！
                 </h2>
                 <p style={{ margin: '0 0 8px 0', color: '#166534', fontSize: '12px' }}>
-                  【{colorLabels[gameState.winningColor || 'red']}】の色で5連が揃いました！
+                  【{colorLabels[gameState.winningColor || 'red']}】の色で{WIN_LENGTH}連が揃いました！
                 </p>
                 <div style={{ display: 'flex', gap: '8px', justifyContent: 'center' }}>
                   <button
@@ -338,22 +373,22 @@ export default function App() {
                 }}
               >
                 {/* プレイヤー表示 ＋ フェーズ ＋ アクションボタン群 */}
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                    <span style={{ fontSize: '14px', fontWeight: 'bold', color: '#1f2937' }}>
-                      P{gameState.currentPlayer} のターン
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px', flexWrap: 'nowrap' }}>
+                  <div style={{ display: 'flex', gap: '4px', alignItems: 'center', flexShrink: 1, minWidth: 0, flexWrap: 'nowrap' }}>
+                    <span style={{ fontSize: '13px', fontWeight: 'bold', color: '#1f2937', whiteSpace: 'nowrap' }}>
+                      プレイヤー{gameState.currentPlayer === 1 ? '１' : '２'} のターン
                     </span>
-                    <span style={{ fontSize: '12px', fontWeight: 'bold', color: gameState.phase === 'place' ? '#2563eb' : '#d97706' }}>
+                    <span style={{ fontSize: '11px', fontWeight: 'bold', color: gameState.phase === 'place' ? '#2563eb' : '#d97706', whiteSpace: 'nowrap' }}>
                       {gameState.isInitialRotation
-                        ? '【初期カード回転】'
+                        ? '【初期回転】'
                         : gameState.phase === 'place'
-                        ? '【カード配置】'
-                        : '【カード回転】'}
+                        ? '【配置】'
+                        : '【回転】'}
                     </span>
                   </div>
 
                   {/* 一手戻す ＆ リスタートボタン */}
-                  <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+                  <div style={{ display: 'flex', gap: '4px', alignItems: 'center', flexShrink: 0 }}>
                     <button
                       onClick={handleUndo}
                       disabled={history.length === 0}
@@ -408,20 +443,23 @@ export default function App() {
                 {gameState.phase === 'rotate' && (
                   <div style={{ marginTop: '6px', textAlign: 'right' }}>
                     <button
-                      onClick={gameState.isInitialRotation ? handleSkipInitialRotation : () => handleEndTurn()}
+                      onClick={handleConfirmRotate}
                       style={{
                         padding: '5px 10px',
                         fontSize: '11px',
-                        backgroundColor: '#d97706',
+                        backgroundColor: selectedCardId ? '#16a34a' : '#d97706',
                         color: '#ffffff',
-                        border: 'none',
+                        border: selectedCardId ? '2px solid #4ade80' : 'none',
                         borderRadius: '6px',
                         fontWeight: 'bold',
                         cursor: 'pointer',
-                        boxShadow: '0 1px 2px rgba(0,0,0,0.15)'
+                        boxShadow: selectedCardId
+                          ? '0 0 8px rgba(74,222,128,0.6), 0 1px 2px rgba(0,0,0,0.15)'
+                          : '0 1px 2px rgba(0,0,0,0.15)',
+                        transition: 'all 0.2s ease'
                       }}
                     >
-                      {gameState.isInitialRotation ? '回転せずにカード配置へ ➔' : '回転せずにターン終了 ➔'}
+                      {selectedCardId ? '回転してターン終了 ➔' : '回転せずにターン終了 ➔'}
                     </button>
                   </div>
                 )}

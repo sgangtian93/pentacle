@@ -1,44 +1,53 @@
+/* HTML/body全体の横スクロールを禁止してiOSの「右ドラッグ」問題を防ぐ */
+html, body {
+  overflow-x: hidden;
+  overflow-y: hidden;
+  width: 100%;
+  max-width: 100%;
+  overscroll-behavior: none; /* iOSのバウンス・慣性スクロールを無効化 */
+  touch-action: none; /* ページ全体のタッチスクロールを無効化 */
+}
+
 /* 全体のフォント設定。OS標準フォントを優先して表示する */
-.body {
+body {
   font-family: system-ui, -apple-system, "Segoe UI", Roboto,
                "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Meiryo", sans-serif;
 }
 
-/* ゲーム盤（board）を9列のグリッドで表示し、セル同士の間隔を6pxにする。
+/* ゲーム盤（board）を9列のグリッドで表示し、セル同士の間隔を3pxにする。
+   実際のセルサイズは36px（BoardViewのインラインスタイル側で指定）。
    touch-action: manipulation はスマホでのダブルタップズームなどを抑制する設定。 */
 .board {
   display: grid;
-  grid-template-columns: repeat(9, 32px);
-  gap: 6px;
+  grid-template-columns: repeat(9, 36px);
+  gap: 3px;
   touch-action: manipulation;
 }
 
 /* 各セルの基本デザイン。
-   32px の正方形で、中央揃え、角丸、背景色、太字などを設定。 */
+   36px の正方形で、中央揃え、角丸、太字などを設定。
+   背景色・枠線はBoardViewのインラインスタイル側で動的に制御される。 */
 .cell {
-  width: 32px;
-  height: 32px;
-  background: #eee;
+  width: 36px;
+  height: 36px;
   display: flex;
   align-items: center;
   justify-content: center;
   border-radius: 6px;
   font-weight: 600;
   user-select: none; /* テキスト選択を無効化（ゲーム操作の誤動作防止） */
+  touch-action: none; /* ポインターイベントを有効化（ドラッグ操作等を可能に） */
 }
 
-/* --- スマホなど画面幅が480px以下の場合のレイアウト調整 --- */
+/* ① 480px以下: CSS側の .board / .cell 調整
+   注意: セルサイズはBoardViewの transform: scale() でズーム制御されるため、
+   このメディアクエリの .board/.cell 指定はインラインスタイルに上書きされて実質無効 */
 @media (max-width: 480px) {
-
-  /* 画面幅に応じてセルの幅を自動計算し、9列のグリッドを維持する。
-     gap を 8px に広げてタッチしやすくする。 */
   .board {
     grid-template-columns: repeat(9, calc((100vw - 48px) / 9));
     gap: 8px;
   }
 
-  /* セルの幅を自動化し、高さも画面幅から計算して正方形を維持。
-     角丸も少し大きくしてタッチしやすくする。 */
   .cell {
     width: auto;
     height: calc((100vw - 48px) / 9);
@@ -46,11 +55,7 @@
   }
 }
 
-/* セルがポインターイベントに反応するようにする。
-   これによりドラッグ操作などが可能になる。 */
-.cell {
-  touch-action: none;
-}
+
 
 /* --- 全体のレイアウト設定 --- */
 .app-container {
@@ -91,12 +96,23 @@
 
 /* スマホやタブレットなど画面幅が768px以下のレイアウト調整 */
 @media (max-width: 768px) {
+  /* #root を画面に完全固定して座標ずれを根絶 */
+  #root {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+  }
+
   /* アプリのコンテナ自体を全画面化 */
   .app-container {
     padding: 0 !important;
     margin: 0 !important;
-    width: 100vw;
-    height: 100vh;
+    width: 100%;
+    max-width: 100%;
+    height: 100%;
     overflow: hidden;
     position: relative;
   }
@@ -112,6 +128,8 @@
     height: 100%;
     margin: 0;
     gap: 0;
+    flex-direction: column; /* PC用のrow-reverseをモバイルでリセット */
+    align-items: stretch;
   }
 
   /* スマホ表示時はズームボタンを非表示化 */
@@ -136,10 +154,13 @@
     max-height: 100vh !important;
     height: 100% !important;
     width: 100% !important;
+    max-width: 100% !important;
     padding: 65px 12px 140px 12px !important; /* 上下フローティングUIが重なるため余白を設定 */
     display: flex !important;
     justify-content: center !important;
     align-items: center !important;
+    overflow: hidden !important; /* モバイルでは内部コンテンツがはみ出さないよう封じる */
+    box-sizing: border-box !important;
   }
 
 
@@ -165,6 +186,7 @@
   /* 上部グループ（ネクストカードを上部中央に配置） */
   .mobile-top-group {
     pointer-events: auto; /* タップ可能に */
+    touch-action: none; /* ドラッグでページがスクロールしないよう封じる */
     margin-bottom: auto; /* 上寄せ */
     display: flex;
     justify-content: center; /* 上部中央配置 */
@@ -178,8 +200,9 @@
 
   .mobile-turn-panel {
     width: 100%;
-    max-width: 400px;
-    margin: 0 auto;
+    max-width: 420px;
+    margin-left: auto;
+    margin-right: auto;
     box-sizing: border-box;
   }
 
@@ -187,11 +210,12 @@
   /* フェーズ表示グループ（アドレスバー被り防止のため少し持ち上げ ＆ 中央配置） */
   .mobile-bottom-group {
     pointer-events: auto; /* タップ可能に */
+    touch-action: none; /* ドラッグでページがスクロールしないよう封じる */
     margin-top: auto; /* 下寄せ */
     margin-bottom: 16px; /* アドレスバーやUI被り防止のため持ち上げ */
     display: flex;
     flex-direction: column;
-    align-items: center; /* 水平中央配置 */
+    align-items: stretch; /* stretchに変更：子要素が親の全幅を確実に使いmargin autoで中央揃えが機能する */
     justify-content: center;
     gap: 8px;
     width: 100%;

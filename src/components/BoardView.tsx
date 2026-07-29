@@ -1,13 +1,15 @@
 import React, { useState, useRef } from 'react'
 import type { Board, Color, Phase, Card } from '../game'
+import { WIDTH, CELL_SIZE, CELL_GAP, BOARD_PAD, BOARD_MARGIN_TOP, ZOOM_DEFAULT, ZOOM_MIN, ZOOM_MAX, ZOOM_STEP, ZOOM_WHEEL_STEP, WIN_LENGTH } from '../game'
 
 type Props = {
   board: Board
   phase: Phase
   validPlacements?: { x: number; y: number }[]
   placedCards?: Card[]
+  selectedCardId?: string | null  // 回転フェーズで選択中のカードID
   onCellClick?: (x: number, y: number) => void
-  onRotateCard?: (cardId: string) => void
+  onSelectCard?: (cardId: string | null) => void  // カード選択（nullで解除）
 }
 
 /**
@@ -27,16 +29,20 @@ export const BoardView: React.FC<Props> = ({
   phase,
   validPlacements = [],
   placedCards = [],
+  selectedCardId = null,
   onCellClick,
-  onRotateCard
+  onSelectCard
 }) => {
   // 配置フェーズ時に、マウスが乗っている「カードの基点位置」を記録
   const [hoverPos, setHoverPos] = useState<{ x: number; y: number } | null>(null)
 
-  // ズーム（拡大縮小）倍率（0.5〜2.5, デフォルト0.8倍）
-  const [zoom, setZoom] = useState(0.8)
+  // ズーム（拡大縮小）倍率（ZOOM_MIN〜ZOOM_MAX, デフォルトZOOM_DEFAULT倍）
+  const [zoom, setZoom] = useState(ZOOM_DEFAULT)
   // 常に最新のzoom値を参照するためのRef（ピンチ計算で非同期更新の問題を回避）
-  const zoomRef = useRef(0.8)
+  const zoomRef = useRef(ZOOM_DEFAULT)
+
+  // スマホ判定（768px以下の場合はモバイルレイアウトに切り替え）
+  const isMobile = typeof window !== 'undefined' && window.innerWidth <= 768
 
   // ドラッグスクロール用の参照と状態
   const containerRef = useRef<HTMLDivElement>(null)
@@ -46,7 +52,8 @@ export const BoardView: React.FC<Props> = ({
     startY: 0,
     scrollLeft: 0,
     scrollTop: 0,
-    hasMoved: false
+    hasMoved: false,
+    pointerId: -1   // ドラッグ開始時に setPointerCapture するための ID
   })
 
   // ピンチズーム用のマルチタッチ管理
@@ -64,8 +71,8 @@ export const BoardView: React.FC<Props> = ({
     zoomRef.current = newZoom
     setZoom(newZoom)
   }
-  const handleZoomIn = () => applyZoom(Math.min(2.5, Number((zoomRef.current + 0.15).toFixed(2))))
-  const handleZoomOut = () => applyZoom(Math.max(0.5, Number((zoomRef.current - 0.15).toFixed(2))))
+  const handleZoomIn = () => applyZoom(Math.min(ZOOM_MAX, Number((zoomRef.current + ZOOM_STEP).toFixed(2))))
+  const handleZoomOut = () => applyZoom(Math.max(ZOOM_MIN, Number((zoomRef.current - ZOOM_STEP).toFixed(2))))
   const handleZoomReset = () => applyZoom(1.0)
 
   // (x,y) がカードの基点として配置可能かどうか
@@ -83,8 +90,8 @@ export const BoardView: React.FC<Props> = ({
     return y === hoverPos.y || y === hoverPos.y + 1
   }
 
-  const height = board.length  // 22
-  const width = board[0]?.length || 11 // 11
+  const height = board.length  // 14
+  const width = board[0]?.length ?? WIDTH  // WIDTH定数をフォールバックに使用
 
   // 2点間の距離計算
   // ピンチ操作の2点間の距離を取得
@@ -143,9 +150,12 @@ export const BoardView: React.FC<Props> = ({
       startY: e.clientY,
       scrollLeft: container.scrollLeft,
       scrollTop: container.scrollTop,
-      hasMoved: false
+      hasMoved: false,
+      pointerId: e.pointerId  // 実際にドラッグが始まった時にキャプチャするため記録
     }
-    container.setPointerCapture(e.pointerId)
+    // setPointerCapture はここでは呼ばない！
+    // 即座に呼ぶと PCクリック時にセルの onPointerUp が発火しなくなる。
+    // 5px 超えたドラッグ検出後に handlePointerMove 内で呼ぶ。
   }
 
   // ドラッグ中・ピンチ中
@@ -164,7 +174,7 @@ export const BoardView: React.FC<Props> = ({
       if (currentDist > 0 && currentCenter && snap.initialDist > 0) {
         const scaleRatio = currentDist / snap.initialDist
         const rawZoom = snap.initialZoom * scaleRatio
-        const newZoom = Math.min(2.5, Math.max(0.5, Math.round(rawZoom * 100) / 100))
+        const newZoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(rawZoom * 100) / 100))
 
         // containerRectはスクロール変更前に取得（精度向上）
         const containerRect = container.getBoundingClientRect()
@@ -199,6 +209,10 @@ export const BoardView: React.FC<Props> = ({
 
     // 5px以上の移動でドラッグと判定
     if (Math.abs(dx) > 5 || Math.abs(dy) > 5) {
+      if (!dragInfo.current.hasMoved) {
+        // 初回ドラッグ検出時のみキャプチャを設定（クリック時は設定しないのでセルの onPointerUp が正常に発火する）
+        try { container.setPointerCapture(dragInfo.current.pointerId) } catch (_) {}
+      }
       dragInfo.current.hasMoved = true
     }
 
@@ -252,8 +266,8 @@ export const BoardView: React.FC<Props> = ({
   const handleWheel = (e: React.WheelEvent) => {
     if (e.ctrlKey || e.metaKey) {
       e.preventDefault()
-      const delta = e.deltaY < 0 ? 0.1 : -0.1
-      setZoom(z => Math.min(2.5, Math.max(0.5, Number((z + delta).toFixed(2)))))
+      const delta = e.deltaY < 0 ? ZOOM_WHEEL_STEP : -ZOOM_WHEEL_STEP
+      setZoom(z => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Number((z + delta).toFixed(2)))))
     }
   }
 
@@ -270,6 +284,91 @@ export const BoardView: React.FC<Props> = ({
     userSelect: 'none'
   }
 
+  // ===== 同色石の勝利ライン（WIN_LENGTH連以上）の検出とSVG描画 =====
+  // ※ CELL_SIZE, CELL_GAP, BOARD_PAD, BOARD_MARGIN_TOP はtypes.tsで一元管理
+
+  // 各セルの中心座標（スケール前の自然座標）
+  // SVGはboard gridと同じ原点(top=marginTop)から描画するため、cellCyはBOARD_PADのみ加算
+  const cellCx = (x: number) => BOARD_PAD + x * (CELL_SIZE + CELL_GAP) + CELL_SIZE / 2
+  const cellCy = (y: number) => BOARD_PAD + y * (CELL_SIZE + CELL_GAP) + CELL_SIZE / 2
+
+  // SVGの自然サイズ
+  const svgNaturalWidth  = BOARD_PAD * 2 + width  * CELL_SIZE + (width  - 1) * CELL_GAP
+  const svgNaturalHeight = BOARD_MARGIN_TOP + BOARD_PAD * 2 + height * CELL_SIZE + (height - 1) * CELL_GAP
+
+  // 目立つ極太ライン＆ネオン発光色
+  const winLineColors: Record<Color, { glow: string }> = {
+    red:    { glow: '#ff2255' },
+    blue:   { glow: '#3399ff' },
+    yellow: { glow: '#ffcc00' }
+  }
+
+  // 試合終了時のみ、5連以上のラインを抽出
+  const winningConnections: Array<{ x1: number; y1: number; x2: number; y2: number; color: Color }> = []
+
+  if (phase === 'gameover') {
+    const directions = [
+      { dx: 1, dy: 0 },  // 横
+      { dx: 0, dy: 1 },  // 縦
+      { dx: 1, dy: 1 },  // 斜め ↘
+      { dx: 1, dy: -1 }  // 斜め ↗
+    ]
+
+    // 既に探索・追加した直線上の連続マス対を記録して重複描画を防ぐ
+    const addedEdges = new Set<string>()
+
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const cell = board[y]?.[x]
+        if (!cell?.occupied || !cell.stone) continue
+        const color = cell.stone.color
+
+        for (const { dx, dy } of directions) {
+          // (x,y) を起点として + (dx,dy) 方向にどこまで伸びるか調べる
+          let chain: { x: number; y: number }[] = [{ x, y }]
+          let step = 1
+          while (true) {
+            const nx = x + dx * step
+            const ny = y + dy * step
+            if (nx >= 0 && nx < width && ny >= 0 && ny < height) {
+              const nCell = board[ny]?.[nx]
+              if (nCell?.occupied && nCell.stone?.color === color) {
+                chain.push({ x: nx, y: ny })
+                step++
+                continue
+              }
+            }
+            break
+          }
+
+          // (x,y) がこの直線方向における「最端」である場合のみ判定（途中からの重複判定を防止）
+          const px = x - dx
+          const py = y - dy
+          const isStart = !(px >= 0 && px < width && py >= 0 && py < height && board[py]?.[px]?.occupied && board[py]?.[px]?.stone?.color === color)
+
+          if (isStart && chain.length >= WIN_LENGTH) {
+            // 5連以上揃っているラインの隣接するペアをエッジとして追加
+            for (let i = 0; i < chain.length - 1; i++) {
+              const p1 = chain[i]
+              const p2 = chain[i + 1]
+              const edgeKey = `${p1.x},${p1.y}-${p2.x},${p2.y}`
+              if (!addedEdges.has(edgeKey)) {
+                addedEdges.add(edgeKey)
+                winningConnections.push({
+                  x1: p1.x,
+                  y1: p1.y,
+                  x2: p2.x,
+                  y2: p2.y,
+                  color
+                })
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
   return (
     <div
       ref={containerRef}
@@ -280,10 +379,10 @@ export const BoardView: React.FC<Props> = ({
       onPointerCancel={handlePointerUp}
       onWheel={handleWheel}
       style={{
-        overflow: 'auto',
+        overflow: isMobile ? 'hidden' : 'auto',
         padding: '8px',
         maxWidth: '100%',
-        maxHeight: '75vh', // スマホで画面からはみ出さないよう制限
+        maxHeight: isMobile ? '100%' : '75vh',
         borderRadius: '8px',
         boxSizing: 'border-box',
         touchAction: 'none', // ブラウザ標準のスクロールやピンチズームを無効化してドラッグを優先
@@ -341,7 +440,8 @@ export const BoardView: React.FC<Props> = ({
             transform: `scale(${zoom})`,
             transformOrigin: '0 0',
             marginTop: '8px',
-            transition: isDragging ? 'none' : 'transform 0.1s ease-out'
+            transition: isDragging ? 'none' : 'transform 0.1s ease-out',
+            position: 'relative'  // SVGオーバーレイの基准点
           }}
         >
           {board.map((row, y) =>
@@ -361,8 +461,9 @@ export const BoardView: React.FC<Props> = ({
 
                 if (phase === 'place' && validBase && onCellClick) {
                   onCellClick(x, y)
-                } else if (phase === 'rotate' && cardId && onRotateCard) {
-                  onRotateCard(cardId)
+                } else if (phase === 'rotate' && cardId && onSelectCard) {
+                  // 同じカードを再クリックで選択解除、別カードは選択切り替え
+                  onSelectCard(cardId === selectedCardId ? null : cardId)
                 }
               }
 
@@ -383,9 +484,16 @@ export const BoardView: React.FC<Props> = ({
                   bg = '#2563eb'
                 }
               } else if (phase === 'rotate' && cardId) {
-                // 回転フェーズではカードの石があるマスをオレンジ枠に
-                border = '2px solid #f59e0b'
-                cursor = 'pointer'
+                if (cardId === selectedCardId) {
+                  // 選択中のカード：明るいオレンジで強調
+                  border = '2px solid #f97316'
+                  bg = '#7c2d12'
+                  cursor = 'pointer'
+                } else {
+                  // 未選択の回転可能カード
+                  border = '2px solid #f59e0b'
+                  cursor = 'pointer'
+                }
               }
 
               return (
@@ -442,6 +550,93 @@ export const BoardView: React.FC<Props> = ({
                 </div>
               )
             })
+          )}
+          {/* 勝利ライン SVGオーバーレイ：board divの内側に置くことで
+              transform: scale(zoom) を継承し、座標計算を簡略化する */}
+          {phase === 'gameover' && winningConnections.length > 0 && (
+            <svg
+              style={{
+                position: 'absolute',
+                top: 0,
+                left: 0,
+                pointerEvents: 'none',
+                zIndex: 10,
+                overflow: 'visible'
+              }}
+              width="100%"
+              height="100%"
+            >
+              {/* 第1層：最外側の極太グロー */}
+              {winningConnections.map((conn, i) => (
+                <line
+                  key={`glow1-${i}`}
+                  x1={cellCx(conn.x1)}
+                  y1={cellCy(conn.y1)}
+                  x2={cellCx(conn.x2)}
+                  y2={cellCy(conn.y2)}
+                  stroke={winLineColors[conn.color].glow}
+                  strokeWidth={24}
+                  strokeLinecap="round"
+                  strokeOpacity={0.18}
+                />
+              ))}
+              {/* 第2層：外側グロー */}
+              {winningConnections.map((conn, i) => (
+                <line
+                  key={`glow2-${i}`}
+                  x1={cellCx(conn.x1)}
+                  y1={cellCy(conn.y1)}
+                  x2={cellCx(conn.x2)}
+                  y2={cellCy(conn.y2)}
+                  stroke={winLineColors[conn.color].glow}
+                  strokeWidth={14}
+                  strokeLinecap="round"
+                  strokeOpacity={0.35}
+                />
+              ))}
+              {/* 第3層：中グロー */}
+              {winningConnections.map((conn, i) => (
+                <line
+                  key={`glow3-${i}`}
+                  x1={cellCx(conn.x1)}
+                  y1={cellCy(conn.y1)}
+                  x2={cellCx(conn.x2)}
+                  y2={cellCy(conn.y2)}
+                  stroke={winLineColors[conn.color].glow}
+                  strokeWidth={8}
+                  strokeLinecap="round"
+                  strokeOpacity={0.7}
+                />
+              ))}
+              {/* 第4層：不透明カラー芯 */}
+              {winningConnections.map((conn, i) => (
+                <line
+                  key={`core-color-${i}`}
+                  x1={cellCx(conn.x1)}
+                  y1={cellCy(conn.y1)}
+                  x2={cellCx(conn.x2)}
+                  y2={cellCy(conn.y2)}
+                  stroke={winLineColors[conn.color].glow}
+                  strokeWidth={5}
+                  strokeLinecap="round"
+                  strokeOpacity={1}
+                />
+              ))}
+              {/* 第5層：白い輝き芯 */}
+              {winningConnections.map((conn, i) => (
+                <line
+                  key={`core-white-${i}`}
+                  x1={cellCx(conn.x1)}
+                  y1={cellCy(conn.y1)}
+                  x2={cellCx(conn.x2)}
+                  y2={cellCy(conn.y2)}
+                  stroke="#ffffff"
+                  strokeWidth={2}
+                  strokeLinecap="round"
+                  strokeOpacity={0.9}
+                />
+              ))}
+            </svg>
           )}
         </div>
       </div>

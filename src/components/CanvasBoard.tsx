@@ -3,7 +3,7 @@ import { Board } from '../game/types'
 
 /**
  * Canvas 盤面コンポーネント
- * - board: 盤面データ（22×11）
+ * - board: 盤面データ（14×9）
  * - cellSize: 1マスのピクセルサイズ（デフォルト32px）
  */
 export const CanvasBoard: React.FC<{ board: Board; cellSize?: number }> = ({ board, cellSize = 32 }) => {
@@ -18,8 +18,8 @@ export const CanvasBoard: React.FC<{ board: Board; cellSize?: number }> = ({ boa
     if (!canvas) return
 
     const ctx = canvas.getContext('2d')!
-    const height = board.length      // 22
-    const width = board[0]?.length || 11 // 11
+    const height = board.length      // 14
+    const width = board[0]?.length || 9 // 9
 
     // キャンバスの実ピクセルサイズを設定
     const pxWidth = width * cellSize

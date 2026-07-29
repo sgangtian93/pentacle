@@ -1,4 +1,4 @@
-import { Board, createEmptyBoard, Cell, Color, WIDTH, HEIGHT, Card, CardData, GameState } from './types'
+import { Board, createEmptyBoard, Cell, Color, WIDTH, HEIGHT, CARD_HEIGHT, WIN_LENGTH, NEXT_CARD_COUNT, Card, CardData, GameState } from './types'
 
 /**
  * 9種類のカード（上色 × 下色）
@@ -63,7 +63,7 @@ export function isBoardEmpty(board: Board): boolean {
  * カードは縦2マスなので、(x,y) と (x,y+1) の周囲をチェックする
  */
 export function isAdjacentToPlacedCard(board: Board, x: number, y: number): boolean {
-  const cellsToCheck = [{ x, y }, { x, y: y + 1 }]
+  const cellsToCheck = [{ x, y }, { x, y: y + CARD_HEIGHT - 1 }]
 
   for (const c of cellsToCheck) {
     for (let dx = -1; dx <= 1; dx++) {
@@ -75,7 +75,7 @@ export function isAdjacentToPlacedCard(board: Board, x: number, y: number): bool
 
         if (nx >= 0 && nx < WIDTH && ny >= 0 && ny < HEIGHT) {
           // 自分自身は除外
-          if ((nx === x && ny === y) || (nx === x && ny === y + 1)) continue
+          if ((nx === x && ny === y) || (nx === x && ny === y + CARD_HEIGHT - 1)) continue
 
           if (board[ny][nx].occupied) {
             return true
@@ -97,13 +97,18 @@ export function isAdjacentToPlacedCard(board: Board, x: number, y: number): bool
  * - それ以降は既存カードに隣接している必要あり
  */
 export function canPlaceCardAt(board: Board, x: number, y: number): boolean {
-  if (x < 0 || x >= WIDTH || y < 0 || y + 1 >= HEIGHT) return false
+  if (x < 0 || x >= WIDTH || y < 0 || y + CARD_HEIGHT > HEIGHT) return false
   if (y % 2 !== 0) return false
-  if (board[y][x].occupied || board[y + 1][x].occupied) return false
+  if (board[y][x].occupied || board[y + CARD_HEIGHT - 1][x].occupied) return false
 
-  // 初手は中央固定 (9x14盤面の中央 x=4, y=6)
+  // 初手は中央固定（盤面サイズから自動計算）
+  // x: 列の中央（切り捨て）、y: 偶数行かつ縦中央
+  const centerX = Math.floor((WIDTH - 1) / 2)
+  const centerY = Math.floor((HEIGHT - 2) / 2) % 2 === 0
+    ? Math.floor((HEIGHT - 2) / 2)
+    : Math.floor((HEIGHT - 2) / 2) - 1
   if (isBoardEmpty(board)) {
-    return x === 4 && y === 6
+    return x === centerX && y === centerY
   }
 
   // それ以降は隣接必須
@@ -138,7 +143,7 @@ export function placeCard(board: Board, card: Card): { ok: boolean; reason?: str
   }
 
   const top = board[y][x]
-  const bottom = board[y + 1][x]
+  const bottom = board[y + CARD_HEIGHT - 1][x]
 
   top.occupied = true
   top.stone = { color: card.topColor, cardId: card.id }
@@ -150,18 +155,16 @@ export function placeCard(board: Board, card: Card): { ok: boolean; reason?: str
 }
 
 /**
- * カード回転（上下色を入れ替える）
+ * カード回転（board のセルのみ更新する）
+ * card オブジェクト自体はイミュータブルに扱うため、呼び出し側で新オブジェクトを作成すること。
+ * この関数は board の該当セルの stone を更新するだけ。
  */
 export function rotateCard(board: Board, card: Card): { ok: boolean } {
-  const temp = card.topColor
-  card.topColor = card.bottomColor
-  card.bottomColor = temp
-  card.isRotated = !card.isRotated
-
   const top = board[card.y][card.x]
-  const bottom = board[card.y + 1][card.x]
+  const bottom = board[card.y + CARD_HEIGHT - 1][card.x]
 
   if (top && bottom) {
+    // card はすでに呼び出し側でイミュータブル更新済みであることを前提とする
     top.stone = { color: card.topColor, cardId: card.id }
     bottom.stone = { color: card.bottomColor, cardId: card.id }
   }
@@ -218,7 +221,7 @@ export function checkWinAfterUpdate(board: Board, updatedCells: { x: number; y: 
       const neg = countDirection(board, x, y, -d.dx, -d.dy, color)
       const total = 1 + pos + neg
 
-      if (total >= 5) return { win: true, color }
+      if (total >= WIN_LENGTH) return { win: true, color }
     }
   }
   return { win: false }
@@ -228,7 +231,7 @@ export function checkWinAfterUpdate(board: Board, updatedCells: { x: number; y: 
  * カードが占有する2マスを返す
  */
 export function getUpdatedCellsForCard(card: Card) {
-  return [{ x: card.x, y: card.y }, { x: card.x, y: card.y + 1 }]
+  return [{ x: card.x, y: card.y }, { x: card.x, y: card.y + CARD_HEIGHT - 1 }]
 }
 
 /**
@@ -245,12 +248,16 @@ export function setupInitialGame() {
   let seq = 1
   const generateId = () => `card_${seq++}_${Date.now()}`
 
-  // 中央カード自動配置 (9x14盤面の中央 x=4, y=6)
+  // 中央カード自動配置（盤面サイズから自動計算）
+  const centerX = Math.floor((WIDTH - 1) / 2)
+  const centerY = Math.floor((HEIGHT - 2) / 2) % 2 === 0
+    ? Math.floor((HEIGHT - 2) / 2)
+    : Math.floor((HEIGHT - 2) / 2) - 1
   const initialCardData = drawRandomCardData(generateId)
   const initialCard: Card = {
     ...initialCardData,
-    x: 4,
-    y: 6,
+    x: centerX,
+    y: centerY,
     isRotated: false
   }
 
@@ -258,12 +265,8 @@ export function setupInitialGame() {
 
   const placedCards: Card[] = [initialCard]
 
-  // ネクストカード3枚
-  const nextCards: CardData[] = [
-    drawRandomCardData(generateId),
-    drawRandomCardData(generateId),
-    drawRandomCardData(generateId)
-  ]
+  // ネクストカード NEXT_CARD_COUNT 枚
+  const nextCards: CardData[] = Array.from({ length: NEXT_CARD_COUNT }, () => drawRandomCardData(generateId))
 
   // 初期状態は「プレイヤー1の初期回転フェーズ」
   const gameState: GameState = {

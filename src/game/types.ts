@@ -1,9 +1,31 @@
-// 盤面の横幅（9マス）
-export const WIDTH = 9
+// 盤面の横幅（11マス）
+export const WIDTH = 11
 
 // 盤面の縦幅（14マス）
 // カードは縦2マスなので、偶数行に置く設計
 export const HEIGHT = 14
+
+// 勝利条件：同色が何連続で勝利か
+export const WIN_LENGTH = 5
+
+// カード１枚が占有する縦マス数
+export const CARD_HEIGHT = 2
+
+// ネクストに保持するカード枨数
+export const NEXT_CARD_COUNT = 3
+
+// 盤面描画用UI定数
+export const CELL_SIZE = 36         // セル１辺のピクセルサイズ
+export const CELL_GAP = 3           // セル間のギャップ
+export const BOARD_PAD = 8          // 盤面周囲のパディング
+export const BOARD_MARGIN_TOP = 8   // 盤面上側の追加マージン
+
+// ズーム定数
+export const ZOOM_DEFAULT = 0.8     // 初期ズーム倍率
+export const ZOOM_MIN = 0.5         // 最小ズーム倍率
+export const ZOOM_MAX = 2.5         // 最大ズーム倍率
+export const ZOOM_STEP = 0.15       // ボタン操作のズーム変化量
+export const ZOOM_WHEEL_STEP = 0.1  // ホイール操作のズーム変化量
 
 
 
