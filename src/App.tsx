@@ -89,9 +89,13 @@ export default function App() {
   // 初期配置用カードの参照
   const initialCardRef = useRef<Card>(_initialGame.initialCard)
 
-  // iOSでページ全体がドラッグスクロールされないようにtouchmoveをグローバルに無効化
+  // iOSでページ全体がドラッグスクロールされないようにtouchmoveをグローバルに無効化（モーダル内は除外）
   useEffect(() => {
     const preventScroll = (e: TouchEvent) => {
+      const target = e.target as HTMLElement | null
+      if (target && target.closest('.scrollable, [data-scrollable="true"]')) {
+        return // モーダル内部などのスクロール可能要素内のタッチはスクロールを許可
+      }
       e.preventDefault()
     }
     const handleFirstUserInteraction = () => {

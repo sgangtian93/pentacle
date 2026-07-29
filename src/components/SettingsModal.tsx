@@ -134,6 +134,8 @@ export const SettingsModal: React.FC<Props> = ({
     >
       <div
         ref={contentRef}
+        className="scrollable"
+        data-scrollable="true"
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
