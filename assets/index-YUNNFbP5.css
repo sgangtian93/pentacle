@@ -1,0 +1,218 @@
+/* 全体のフォント設定。OS標準フォントを優先して表示する */
+.body {
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto,
+               "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Meiryo", sans-serif;
+}
+
+/* ゲーム盤（board）を9列のグリッドで表示し、セル同士の間隔を6pxにする。
+   touch-action: manipulation はスマホでのダブルタップズームなどを抑制する設定。 */
+.board {
+  display: grid;
+  grid-template-columns: repeat(9, 32px);
+  gap: 6px;
+  touch-action: manipulation;
+}
+
+/* 各セルの基本デザイン。
+   32px の正方形で、中央揃え、角丸、背景色、太字などを設定。 */
+.cell {
+  width: 32px;
+  height: 32px;
+  background: #eee;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  font-weight: 600;
+  user-select: none; /* テキスト選択を無効化（ゲーム操作の誤動作防止） */
+}
+
+/* --- スマホなど画面幅が480px以下の場合のレイアウト調整 --- */
+@media (max-width: 480px) {
+
+  /* 画面幅に応じてセルの幅を自動計算し、9列のグリッドを維持する。
+     gap を 8px に広げてタッチしやすくする。 */
+  .board {
+    grid-template-columns: repeat(9, calc((100vw - 48px) / 9));
+    gap: 8px;
+  }
+
+  /* セルの幅を自動化し、高さも画面幅から計算して正方形を維持。
+     角丸も少し大きくしてタッチしやすくする。 */
+  .cell {
+    width: auto;
+    height: calc((100vw - 48px) / 9);
+    border-radius: 8px;
+  }
+}
+
+/* セルがポインターイベントに反応するようにする。
+   これによりドラッグ操作などが可能になる。 */
+.cell {
+  touch-action: none;
+}
+
+/* --- 全体のレイアウト設定 --- */
+.app-container {
+  padding: 16px;
+  max-width: 1024px;
+  margin: 0 auto;
+  font-family: system-ui, -apple-system, sans-serif;
+  box-sizing: border-box;
+}
+
+.game-layout {
+  display: flex;
+  gap: 24px;
+  flex-direction: row-reverse; /* PC表示: 左にサイドバー、右に盤面 */
+  align-items: flex-start;
+}
+
+.main-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.sidebar-content {
+  width: 340px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* スマホやタブレットなど画面幅が768px以下のレイアウト調整 */
+@media (max-width: 768px) {
+  /* アプリのコンテナ自体を全画面化 */
+  .app-container {
+    padding: 0 !important;
+    margin: 0 !important;
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+    position: relative;
+  }
+
+  /* ヘッダーはスマホ時は隠す */
+  .game-header {
+    display: none !important;
+  }
+
+  .game-layout {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    gap: 0;
+  }
+
+  /* 盤面エリアを全画面化し、スクロール可能に */
+  .main-content {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 1;
+    width: 100%;
+    height: 100%;
+  }
+
+  /* 盤面ドラッグ用コンテナ（BoardView）をスマホ時に全画面にする */
+  .drag-scroll-container {
+    max-height: 100vh !important;
+    height: 100% !important;
+    width: 100% !important;
+    padding: 65px 12px 110px 12px !important; /* 上下フローティングUIが重なるため余白を設定 */
+  }
+
+
+  /* サイドバー（手番、ネクストカード、操作パネルなど）を、盤面の上に重ねるフローティング形式にする */
+  .sidebar-content {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 10;
+    pointer-events: none; /* 背後の盤面をタッチできるようにスルー */
+    padding: 12px;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between; /* 上部と下部に寄せる */
+    height: 100%;
+    gap: 0;
+    width: 100% !important;
+  }
+
+  /* 上部グループ（手番＋ネクストカード） */
+  .mobile-top-group {
+    pointer-events: auto; /* タップ可能に */
+    margin-bottom: auto; /* 上寄せ */
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 100%;
+  }
+
+  .mobile-turn-panel {
+    width: 100%;
+  }
+
+
+  /* ネクストカードと操作パネルのグループ（下部に浮く） */
+  .mobile-bottom-group {
+    pointer-events: auto; /* タップ可能に */
+    margin-top: auto; /* 下寄せ */
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 100%;
+  }
+
+  /* ガラスモーフィズム風パネル */
+  .glass-panel {
+    background: rgba(255, 255, 255, 0.9);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    border: 1px solid rgba(255, 255, 255, 0.4);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
+    border-radius: 12px;
+    padding: 10px 14px;
+    box-sizing: border-box;
+  }
+
+  /* ダークモードやコントラスト調整用 */
+  .glass-panel-dark {
+    background: rgba(31, 41, 55, 0.9);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+    border-radius: 12px;
+    padding: 10px 14px;
+    box-sizing: border-box;
+    color: #fff;
+  }
+}
+
+/* ネクストカードの並び順（PC・スマホ共通: 右側に Next 1） */
+.next-cards-container {
+  flex-direction: row-reverse;
+}
+
+/* ドラッグスクロールのカーソル設定 */
+.drag-scroll-container {
+  cursor: grab;
+  user-select: none;
+  scrollbar-width: thin;
+}
+
+.drag-scroll-container.dragging {
+  cursor: grabbing;
+}
+
+
+
+

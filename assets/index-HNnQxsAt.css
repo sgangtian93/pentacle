@@ -1,0 +1,95 @@
+/* 全体のフォント設定。OS標準フォントを優先して表示する */
+.body {
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto,
+               "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Meiryo", sans-serif;
+}
+
+/* ゲーム盤（board）を11列のグリッドで表示し、セル同士の間隔を6pxにする。
+   touch-action: manipulation はスマホでのダブルタップズームなどを抑制する設定。 */
+.board {
+  display: grid;
+  grid-template-columns: repeat(11, 32px);
+  gap: 6px;
+  touch-action: manipulation;
+}
+
+/* 各セルの基本デザイン。
+   32px の正方形で、中央揃え、角丸、背景色、太字などを設定。 */
+.cell {
+  width: 32px;
+  height: 32px;
+  background: #eee;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  font-weight: 600;
+  user-select: none; /* テキスト選択を無効化（ゲーム操作の誤動作防止） */
+}
+
+/* --- スマホなど画面幅が480px以下の場合のレイアウト調整 --- */
+@media (max-width: 480px) {
+
+  /* 画面幅に応じてセルの幅を自動計算し、11列のグリッドを維持する。
+     gap を 8px に広げてタッチしやすくする。 */
+  .board {
+    grid-template-columns: repeat(11, calc((100vw - 48px) / 11));
+    gap: 8px;
+  }
+
+  /* セルの幅を自動化し、高さも画面幅から計算して正方形を維持。
+     角丸も少し大きくしてタッチしやすくする。 */
+  .cell {
+    width: auto;
+    height: calc((100vw - 48px) / 11);
+    border-radius: 8px;
+  }
+}
+
+/* セルがポインターイベントに反応するようにする。
+   これによりドラッグ操作などが可能になる。 */
+.cell {
+  touch-action: none;
+}
+
+/* --- 全体のレイアウト設定 --- */
+.app-container {
+  padding: 16px;
+  max-width: 1024px;
+  margin: 0 auto;
+  font-family: system-ui, -apple-system, sans-serif;
+  box-sizing: border-box;
+}
+
+.game-layout {
+  display: flex;
+  gap: 24px;
+  flex-direction: row; /* デフォルト（PC）は横並び */
+  align-items: flex-start;
+}
+
+.main-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.sidebar-content {
+  width: 340px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* スマホやタブレットなど画面幅が768px以下のレイアウト調整 */
+@media (max-width: 768px) {
+  .game-layout {
+    flex-direction: column; /* 縦並びに切り替え */
+    gap: 16px;
+  }
+
+  .sidebar-content {
+    width: 100%;
+  }
+}
+
