@@ -21,11 +21,11 @@ export const BOARD_PAD = 8          // 盤面周囲のパディング
 export const BOARD_MARGIN_TOP = 8   // 盤面上側の追加マージン
 
 // ズーム定数
-export const ZOOM_DEFAULT = 0.8     // 初期ズーム倍率
-export const ZOOM_MIN = 0.5         // 最小ズーム倍率
-export const ZOOM_MAX = 2.5         // 最大ズーム倍率
-export const ZOOM_STEP = 0.15       // ボタン操作のズーム変化量
-export const ZOOM_WHEEL_STEP = 0.1  // ホイール操作のズーム変化量
+export const ZOOM_DEFAULT = 0.9     // 初期ズーム倍率（90%）
+export const ZOOM_MIN = 0.45        // 最小ズーム倍率
+export const ZOOM_MAX = 2.7         // 最大ズーム倍率
+export const ZOOM_STEP = 0.18       // ボタン操作のズーム変化量 (20%刻み)
+export const ZOOM_WHEEL_STEP = 0.09 // ホイール操作のズーム変化量 (10%刻み)
 
 
 

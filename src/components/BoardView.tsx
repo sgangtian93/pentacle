@@ -8,8 +8,10 @@ type Props = {
   validPlacements?: { x: number; y: number }[]
   placedCards?: Card[]
   selectedCardId?: string | null  // 回転フェーズで選択中のカードID
+  animatingRotateCardId?: string | null // 現在回転アニメーション実行中のカードID
   onCellClick?: (x: number, y: number) => void
   onSelectCard?: (cardId: string | null) => void  // カード選択（nullで解除）
+  showStoneText?: boolean
 }
 
 /**
@@ -19,9 +21,9 @@ type Props = {
  * - label: 表示ラベル（赤/青/黄）
  */
 const colorStyleMap: Record<Color, { bg: string; text: string; label: string }> = {
-  red: { bg: '#ef4444', text: '#ffffff', label: '赤' },
-  blue: { bg: '#3b82f6', text: '#ffffff', label: '青' },
-  yellow: { bg: '#f59e0b', text: '#ffffff', label: '黄' }
+  red: { bg: '#ef4444', text: '#ffffff', label: 'Ｒ' },
+  blue: { bg: '#3b82f6', text: '#ffffff', label: 'Ｂ' },
+  yellow: { bg: '#f59e0b', text: '#ffffff', label: 'Ｙ' }
 }
 
 export const BoardView: React.FC<Props> = ({
@@ -30,8 +32,10 @@ export const BoardView: React.FC<Props> = ({
   validPlacements = [],
   placedCards = [],
   selectedCardId = null,
+  animatingRotateCardId = null,
   onCellClick,
-  onSelectCard
+  onSelectCard,
+  showStoneText = false
 }) => {
   // 配置フェーズ時に、マウスが乗っている「カードの基点位置」を記録
   const [hoverPos, setHoverPos] = useState<{ x: number; y: number } | null>(null)
@@ -44,14 +48,18 @@ export const BoardView: React.FC<Props> = ({
   // スマホ判定（768px以下の場合はモバイルレイアウトに切り替え）
   const isMobile = typeof window !== 'undefined' && window.innerWidth <= 768
 
+  // ドラッグ移動（パン）位置の状態
+  const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 })
+  const panRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 })
+
   // ドラッグスクロール用の参照と状態
   const containerRef = useRef<HTMLDivElement>(null)
   const [isDragging, setIsDragging] = useState(false)
   const dragInfo = useRef({
     startX: 0,
     startY: 0,
-    scrollLeft: 0,
-    scrollTop: 0,
+    initialPanX: 0,
+    initialPanY: 0,
     hasMoved: false,
     pointerId: -1   // ドラッグ開始時に setPointerCapture するための ID
   })
@@ -73,7 +81,11 @@ export const BoardView: React.FC<Props> = ({
   }
   const handleZoomIn = () => applyZoom(Math.min(ZOOM_MAX, Number((zoomRef.current + ZOOM_STEP).toFixed(2))))
   const handleZoomOut = () => applyZoom(Math.max(ZOOM_MIN, Number((zoomRef.current - ZOOM_STEP).toFixed(2))))
-  const handleZoomReset = () => applyZoom(1.0)
+  const handleZoomReset = () => {
+    applyZoom(ZOOM_DEFAULT)
+    panRef.current = { x: 0, y: 0 }
+    setPan({ x: 0, y: 0 })
+  }
 
   // (x,y) がカードの基点として配置可能かどうか
   const isValidBase = (x: number, y: number) => {
@@ -136,7 +148,6 @@ export const BoardView: React.FC<Props> = ({
     // 2本指タッチの場合はピンチズーム開始スナップショットを記録
     if (activePointers.current.size >= 2) {
       setIsDragging(false)
-      // 指が2本になるたびに最新の状態でスナップショットを取り直す
       takePinchSnapshot(container)
       return
     }
@@ -148,14 +159,11 @@ export const BoardView: React.FC<Props> = ({
     dragInfo.current = {
       startX: e.clientX,
       startY: e.clientY,
-      scrollLeft: container.scrollLeft,
-      scrollTop: container.scrollTop,
+      initialPanX: panRef.current.x,
+      initialPanY: panRef.current.y,
       hasMoved: false,
-      pointerId: e.pointerId  // 実際にドラッグが始まった時にキャプチャするため記録
+      pointerId: e.pointerId
     }
-    // setPointerCapture はここでは呼ばない！
-    // 即座に呼ぶと PCクリック時にセルの onPointerUp が発火しなくなる。
-    // 5px 超えたドラッグ検出後に handlePointerMove 内で呼ぶ。
   }
 
   // ドラッグ中・ピンチ中
@@ -164,33 +172,15 @@ export const BoardView: React.FC<Props> = ({
       activePointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
     }
 
-    // ピンチズーム処理（スナップショット絶対補正で画面震え・急移動を防止）
+    // ピンチズーム処理
     if (activePointers.current.size >= 2 && pinchSnapshot.current && containerRef.current) {
       const snap = pinchSnapshot.current
-      const container = containerRef.current
       const currentDist = getPinchDistance()
-      const currentCenter = getPinchCenter()
-
-      if (currentDist > 0 && currentCenter && snap.initialDist > 0) {
+      if (currentDist > 0 && snap.initialDist > 0) {
         const scaleRatio = currentDist / snap.initialDist
         const rawZoom = snap.initialZoom * scaleRatio
         const newZoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(rawZoom * 100) / 100))
 
-        // containerRectはスクロール変更前に取得（精度向上）
-        const containerRect = container.getBoundingClientRect()
-        const initialOffsetX = snap.initialCenter.x - containerRect.left
-        const initialOffsetY = snap.initialCenter.y - containerRect.top
-
-        const deltaPanX = currentCenter.x - snap.initialCenter.x
-        const deltaPanY = currentCenter.y - snap.initialCenter.y
-
-        const zoomRatio = newZoom / snap.initialZoom
-
-        // スクロール位置の連動絶対計算
-        container.scrollLeft = (snap.initialScrollLeft + initialOffsetX) * zoomRatio - initialOffsetX - deltaPanX
-        container.scrollTop = (snap.initialScrollTop + initialOffsetY) * zoomRatio - initialOffsetY - deltaPanY
-
-        // zoomRefを即時更新し、閾値を超えた場合のみsetZoomを呼ぶ（再レンダリング抑制）
         if (Math.abs(newZoom - zoomRef.current) >= 0.01) {
           zoomRef.current = newZoom
           setZoom(newZoom)
@@ -199,25 +189,26 @@ export const BoardView: React.FC<Props> = ({
       return
     }
 
-    // 単一ポインタのドラッグスクロール
+    // 単一ポインタのドラッグ移動（パン）
     if (!isDragging) return
-    const container = containerRef.current
-    if (!container) return
 
     const dx = e.clientX - dragInfo.current.startX
     const dy = e.clientY - dragInfo.current.startY
 
-    // 5px以上の移動でドラッグと判定
-    if (Math.abs(dx) > 5 || Math.abs(dy) > 5) {
+    // 4px以上の移動でドラッグと判定
+    if (Math.abs(dx) > 4 || Math.abs(dy) > 4) {
       if (!dragInfo.current.hasMoved) {
-        // 初回ドラッグ検出時のみキャプチャを設定（クリック時は設定しないのでセルの onPointerUp が正常に発火する）
-        try { container.setPointerCapture(dragInfo.current.pointerId) } catch (_) {}
+        try { containerRef.current?.setPointerCapture(dragInfo.current.pointerId) } catch (_) {}
       }
       dragInfo.current.hasMoved = true
     }
 
-    container.scrollLeft = dragInfo.current.scrollLeft - dx
-    container.scrollTop = dragInfo.current.scrollTop - dy
+    if (dragInfo.current.hasMoved) {
+      const newPanX = dragInfo.current.initialPanX + dx
+      const newPanY = dragInfo.current.initialPanY + dy
+      panRef.current = { x: newPanX, y: newPanY }
+      setPan({ x: newPanX, y: newPanY })
+    }
   }
 
   // ドラッグ・ピンチ終了
@@ -232,16 +223,13 @@ export const BoardView: React.FC<Props> = ({
     }
 
     if (activePointers.current.size >= 2) {
-      // まだ2本以上指が残っている場合はスナップショットを更新して継続
       if (container) takePinchSnapshot(container)
       return
     }
 
-    // 指が1本以下になったらピンチ状態をリセット
     pinchSnapshot.current = null
 
     if (activePointers.current.size === 1) {
-      // 残った1本指でドラッグを開始
       const remainingEntry = Array.from(activePointers.current.entries())[0]
       if (remainingEntry && container) {
         const [remainingId, remainingPos] = remainingEntry
@@ -249,16 +237,16 @@ export const BoardView: React.FC<Props> = ({
         dragInfo.current = {
           startX: remainingPos.x,
           startY: remainingPos.y,
-          scrollLeft: container.scrollLeft,
-          scrollTop: container.scrollTop,
-          hasMoved: false
+          initialPanX: panRef.current.x,
+          initialPanY: panRef.current.y,
+          hasMoved: false,
+          pointerId: remainingId
         }
         try { container.setPointerCapture(remainingId) } catch (_) {}
       }
       return
     }
 
-    // 全指が離れた
     setIsDragging(false)
   }
 
@@ -379,14 +367,17 @@ export const BoardView: React.FC<Props> = ({
       onPointerCancel={handlePointerUp}
       onWheel={handleWheel}
       style={{
-        overflow: isMobile ? 'hidden' : 'auto',
-        padding: '8px',
-        maxWidth: '100%',
-        maxHeight: isMobile ? '100%' : '75vh',
-        borderRadius: '8px',
+        overflow: 'hidden',
+        width: '100%',
+        height: isMobile ? '100%' : '500px',
+        maxHeight: '100%',
+        borderRadius: '12px',
         boxSizing: 'border-box',
         touchAction: 'none', // ブラウザ標準のスクロールやピンチズームを無効化してドラッグを優先
-        position: 'relative'
+        position: 'relative',
+        backgroundColor: '#1f2937',
+        border: '1px solid #374151',
+        cursor: isDragging ? 'grabbing' : 'grab'
       }}
     >
       {/* ズーム操作用浮動コントロールボタン */}
@@ -395,9 +386,9 @@ export const BoardView: React.FC<Props> = ({
         onPointerDown={(e) => e.stopPropagation()}
         onClick={(e) => e.stopPropagation()}
         style={{
-          position: 'sticky',
-          top: '4px',
-          left: '4px',
+          position: 'absolute',
+          top: '8px',
+          left: '8px',
           zIndex: 50,
           display: 'flex',
           gap: '6px',
@@ -408,8 +399,8 @@ export const BoardView: React.FC<Props> = ({
         <button onClick={handleZoomOut} style={zoomBtnStyle} title="盤面を縮小">
           🔍－
         </button>
-        <button onClick={handleZoomReset} style={zoomBtnStyle} title="等倍に戻す">
-          {Math.round(zoom * 100)}%
+        <button onClick={handleZoomReset} style={zoomBtnStyle} title="デフォルト(100%)に戻す">
+          {Math.round((zoom / ZOOM_DEFAULT) * 100)}%
         </button>
         <button onClick={handleZoomIn} style={zoomBtnStyle} title="盤面を拡大">
           🔍＋
@@ -417,12 +408,18 @@ export const BoardView: React.FC<Props> = ({
       </div>
 
 
-      {/* 盤面グリッド（変形：scale） */}
+      {/* 盤面グリッド（変形：scale ＆ パン移動：translate） */}
       <div
         style={{
-          width: `${width * 36 * zoom + 30}px`,
-          height: `${height * 36 * zoom + 30}px`,
-          position: 'relative'
+          position: 'absolute',
+          top: 0,
+          left: 0,
+          width: '100%',
+          height: '100%',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          pointerEvents: 'none'
         }}
       >
         <div
@@ -437,11 +434,12 @@ export const BoardView: React.FC<Props> = ({
             borderRadius: '8px',
             width: 'fit-content',
             userSelect: 'none',
-            transform: `scale(${zoom})`,
-            transformOrigin: '0 0',
-            marginTop: '8px',
-            transition: isDragging ? 'none' : 'transform 0.1s ease-out',
-            position: 'relative'  // SVGオーバーレイの基准点
+            position: 'relative',
+            pointerEvents: 'auto',
+            transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
+            transformOrigin: 'center center',
+            transition: isDragging ? 'none' : 'transform 0.05s ease-out',
+            willChange: 'transform'
           }}
         >
           {board.map((row, y) =>
@@ -496,10 +494,25 @@ export const BoardView: React.FC<Props> = ({
                 }
               }
 
+              const isSelectedCard = phase === 'rotate' && cardId && cardId === selectedCardId
+              const isRotatingCard = Boolean(cardId && animatingRotateCardId && cardId === animatingRotateCardId)
+              const isInitialCardCell = placedCards.length > 0 && cardId === placedCards[0].id
+              const targetCard = cardId ? placedCards.find(c => c.id === cardId) : null
+              const isTopCell = Boolean(targetCard && targetCard.x === x && targetCard.y === y)
+              const isBottomCell = Boolean(targetCard && targetCard.x === x && targetCard.y + 1 === y)
+              const isTopCellOfSelectedCard = isSelectedCard && isTopCell
+
+              const rotateAnimClass = isRotatingCard
+                ? isTopCell
+                  ? 'card-rotating-anim-top'
+                  : 'card-rotating-anim-bottom'
+                : ''
+
               return (
                 <div
                   key={`${x}-${y}`}
-                  className="cell"
+                  id={`cell-${x}-${y}`}
+                  className={`cell ${isSelectedCard ? 'card-selected-glow' : ''} ${isRotatingCard ? `card-rotating-flash ${rotateAnimClass}` : ''} ${isInitialCardCell ? 'initial-impact-cell' : ''}`}
                   onPointerUp={handleCellPointerUp}
                   onMouseEnter={() => {
                     if (phase === 'place' && validBase) {
@@ -524,9 +537,17 @@ export const BoardView: React.FC<Props> = ({
                   role="button"
                   aria-label={`cell-${x}-${y}`}
                 >
+                  {/* 選択中のカードの中央に回転インジケーター（スピンリング＆🔄）を表示 */}
+                  {isTopCellOfSelectedCard && !isRotatingCard && (
+                    <div className="rotate-indicator-overlay" title="回転対象">
+                      🔄
+                    </div>
+                  )}
+
                   {hasStone ? (
                     // 石がある場合 → 色付き丸を描画
                     <div
+                      className={isRotatingCard ? rotateAnimClass : 'stone-pop-in'}
                       style={{
                         width: '28px',
                         height: '28px',
@@ -541,7 +562,7 @@ export const BoardView: React.FC<Props> = ({
                         boxShadow: 'inset 0 1px 3px rgba(0,0,0,0.3), 0 1px 2px rgba(0,0,0,0.2)'
                       }}
                     >
-                      {colorStyleMap[cell.stone!.color].label}
+                      {showStoneText ? colorStyleMap[cell.stone!.color].label : ''}
                     </div>
                   ) : validBase ? (
                     // 配置可能マスには「＋」マークを表示

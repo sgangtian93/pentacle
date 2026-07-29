@@ -4,7 +4,9 @@ import { CardData, Color } from '../game/types'
 type Props = {
   nextCards: CardData[]    // 次に使うカード3枚
   currentPlayer: 1 | 2    // 現在の手番プレイヤー
+  phase?: 'place' | 'rotate' | 'gameover' // 現在のゲームフェーズ
   isInitialRotation: boolean // 初期回転フェーズかどうか
+  showStoneText?: boolean
 }
 
 /**
@@ -13,15 +15,17 @@ type Props = {
  * - label: 表示ラベル（赤/青/黄）
  */
 const colorMap: Record<Color, { bg: string, label: string }> = {
-  red: { bg: '#ef4444', label: '赤' },
-  blue: { bg: '#3b82f6', label: '青' },
-  yellow: { bg: '#f59e0b', label: '黄' }
+  red: { bg: '#ef4444', label: 'Ｒ' },
+  blue: { bg: '#3b82f6', label: 'Ｂ' },
+  yellow: { bg: '#f59e0b', label: 'Ｙ' }
 }
 
-export const NextCardsView: React.FC<Props> = ({ nextCards, currentPlayer, isInitialRotation }) => {
+export const NextCardsView: React.FC<Props> = ({ nextCards, currentPlayer, phase = 'place', isInitialRotation, showStoneText = false }) => {
   // 最初にカードを置くプレイヤーを決定
-  // 初期回転フェーズ: currentPlayer=1 だが実際に最初に置くのは 2P
-  const firstPlacer: 1 | 2 = isInitialRotation
+  // phase === 'rotate' (初期回転フェーズ含む) の場合、カード配置が完了して山札が繰り越されているため、
+  // ネクストの先頭 (NEXT 1) を次に配置するのは「相手プレイヤー」となる
+  const isRotatePhase = phase === 'rotate' || isInitialRotation
+  const firstPlacer: 1 | 2 = isRotatePhase
     ? (currentPlayer === 1 ? 2 : 1)
     : currentPlayer
 
@@ -40,6 +44,7 @@ export const NextCardsView: React.FC<Props> = ({ nextCards, currentPlayer, isIni
         {nextCards.map((card, idx) => (
           <div
             key={card.id || idx}
+            id={idx === 0 ? 'next-card-1' : undefined}
             style={{
               // NEXT 1 は強調表示
               border: idx === 0 ? '2px solid #2563eb' : '1px solid #d1d5db',
@@ -84,7 +89,7 @@ export const NextCardsView: React.FC<Props> = ({ nextCards, currentPlayer, isIni
               }}
               title={`上: ${colorMap[card.topColor].label}`}
             >
-              {colorMap[card.topColor].label}
+              {showStoneText ? colorMap[card.topColor].label : ''}
             </div>
 
             {/* 下色の丸 */}
@@ -104,7 +109,7 @@ export const NextCardsView: React.FC<Props> = ({ nextCards, currentPlayer, isIni
               }}
               title={`下: ${colorMap[card.bottomColor].label}`}
             >
-              {colorMap[card.bottomColor].label}
+              {showStoneText ? colorMap[card.bottomColor].label : ''}
             </div>
           </div>
         ))}

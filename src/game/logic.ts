@@ -248,11 +248,12 @@ export function setupInitialGame() {
   let seq = 1
   const generateId = () => `card_${seq++}_${Date.now()}`
 
-  // 中央カード自動配置（盤面サイズから自動計算）
+  // 中央カード位置を盤面サイズから自動計算
   const centerX = Math.floor((WIDTH - 1) / 2)
   const centerY = Math.floor((HEIGHT - 2) / 2) % 2 === 0
     ? Math.floor((HEIGHT - 2) / 2)
     : Math.floor((HEIGHT - 2) / 2) - 1
+
   const initialCardData = drawRandomCardData(generateId)
   const initialCard: Card = {
     ...initialCardData,
@@ -261,12 +262,14 @@ export function setupInitialGame() {
     isRotated: false
   }
 
-  placeCard(board, initialCard)
+  // 最初は盤面を空のまま保持し、ネクストの先頭(NEXT 1)に initialCardData を割り当てる
+  const nextCards: CardData[] = [
+    initialCardData,
+    drawRandomCardData(generateId),
+    drawRandomCardData(generateId)
+  ]
 
-  const placedCards: Card[] = [initialCard]
-
-  // ネクストカード NEXT_CARD_COUNT 枚
-  const nextCards: CardData[] = Array.from({ length: NEXT_CARD_COUNT }, () => drawRandomCardData(generateId))
+  const placedCards: Card[] = []
 
   // 初期状態は「プレイヤー1の初期回転フェーズ」
   const gameState: GameState = {
@@ -279,6 +282,7 @@ export function setupInitialGame() {
 
   return {
     board,
+    initialCard,
     nextCards,
     placedCards,
     gameState,
