@@ -122,6 +122,9 @@ export default function App() {
   // ゲームの履歴スタック（「一手戻す」機能用）
   const [history, setHistory] = useState<GameSnapshot[]>([])
 
+  // ターン終了まで隠しておく次のネクストカード
+  const [pendingNextCard, setPendingNextCard] = useState<CardData | null>(null)
+
   // 回転フェーズで選択中のカードID
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null)
   // 回転アニメーション実行中のカードID
@@ -140,6 +143,7 @@ export default function App() {
     setHistory(prev => prev.slice(0, -1))
     setGame(previousGame)
     setSelectedCardId(null)
+    setPendingNextCard(null) // 一手戻す時はネクスト補充もキャンセル
   }
 
   // ゲーム状態の分割
@@ -182,16 +186,14 @@ export default function App() {
 
       if (res.ok) {
         const newPlacedCards = [cardToPlace]
-        const newNextCards = [
-          ...nextCards.slice(1),
-          drawRandomCardData(generateIdRef.current)
-        ]
+        const drawnCard = drawRandomCardData(generateIdRef.current)
+        setPendingNextCard(drawnCard) // 初期回転フェーズ終了まで隠す
 
         setGame({
           ...game,
           board: newBoard,
           placedCards: newPlacedCards,
-          nextCards: newNextCards
+          nextCards: nextCards.slice(1) // 先頭(NEXT1=initialCard)を消費するだけ
         })
       }
       return
@@ -230,17 +232,15 @@ export default function App() {
           }
         })
       } else {
-        // 配置後は回転フェーズへ移行 ＋ ネクストカード補充
-        const newNextCards = [
-          ...nextCards.slice(1),
-          drawRandomCardData(generateIdRef.current)
-        ]
+        // 配置後は回転フェーズへ移行。次のネクストはターン終了まで隠す
+        const drawnCard = drawRandomCardData(generateIdRef.current)
+        setPendingNextCard(drawnCard)
 
         setGame({
           ...game,
           board: newBoard,
           placedCards: newPlacedCards,
-          nextCards: newNextCards,
+          nextCards: nextCards.slice(1), // 先頭を消費するだけ（補充はターン終了時）
           gameState: {
             ...gameState,
             phase: 'rotate'
@@ -252,10 +252,17 @@ export default function App() {
 
   // ターン終了処理（回転スキップ時などの交代）
   const handleEndTurn = (updatedBoard = board, updatedPlaced = placedCards) => {
+    // ターン終了時に隠していた次のネクストカードを補充する
+    const newNextCards = pendingNextCard
+      ? [...game.nextCards, pendingNextCard]
+      : game.nextCards
+    setPendingNextCard(null)
+
     setGame({
       ...game,
       board: updatedBoard,
       placedCards: updatedPlaced,
+      nextCards: newNextCards,
       gameState: {
         currentPlayer: gameState.currentPlayer === 1 ? 2 : 1,
         phase: 'place',
@@ -365,10 +372,17 @@ export default function App() {
         }
       })
     } else if (gameState.isInitialRotation) {
+      // 初期回転完了 → プレイヤー2の配置フェーズへ。ここでネクスト補充
+      const newNextCards = pendingNextCard
+        ? [...game.nextCards, pendingNextCard]
+        : game.nextCards
+      setPendingNextCard(null)
+
       setGame({
         ...game,
         board: newBoard,
         placedCards: newPlacedCards,
+        nextCards: newNextCards,
         gameState: {
           currentPlayer: 2,
           phase: 'place',
@@ -385,8 +399,15 @@ export default function App() {
   // 初期回転フェーズをスキップ
   const handleSkipInitialRotation = () => {
     saveHistory()
+    // スキップ時もネクスト補充を行う
+    const newNextCards = pendingNextCard
+      ? [...game.nextCards, pendingNextCard]
+      : game.nextCards
+    setPendingNextCard(null)
+
     setGame({
       ...game,
+      nextCards: newNextCards,
       gameState: {
         currentPlayer: 2,
         phase: 'place',
@@ -406,6 +427,7 @@ export default function App() {
     initialCardRef.current = freshInitialCard
     setGame({ initialCard: freshInitialCard, ...freshGameState })
     setHistory([])
+    setPendingNextCard(null)
     setActiveFly({
       cardData: fresh.nextCards[0],
       targetX: freshInitialCard.x,

@@ -61,7 +61,6 @@ export const TurnBanner: React.FC<Props> = ({ currentPlayer, phase }) => {
           whiteSpace: 'nowrap'
         }}
       >
-        <span>⚔️</span>
         <span>{bannerText}</span>
       </div>
     </div>
