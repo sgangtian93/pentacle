@@ -41,10 +41,11 @@ export default function App() {
   // ゲーム全体の状態
   const [game, setGame] = useState(() => _initialGameState)
 
-  // ゲームモード・難易度・CPUプレイヤーサイド (1 or 2)
+  // ゲームモード・難易度・CPUプレイヤーサイド (1 or 2)・手番設定
   const [gameMode, setGameMode] = useState<GameMode | 'title'>('title')
   const [cpuDifficulty, setCpuDifficulty] = useState<CpuDifficulty>('level3')
   const [cpuPlayerSide, setCpuPlayerSide] = useState<Player>(2)
+  const [turnOrderSetting, setTurnOrderSetting] = useState<TurnOrder>('first')
 
   // モーダル表示状態・音声状態
   const [isHelpOpen, setIsHelpOpen] = useState(false)
@@ -563,6 +564,12 @@ export default function App() {
     const { generateId: freshGenId, initialCard: freshInitialCard, ...freshGameState } = fresh
     generateIdRef.current = freshGenId
     initialCardRef.current = freshInitialCard
+
+    if (gameMode === 'cpu' && turnOrderSetting === 'random') {
+      const effectiveOrder = Math.random() < 0.5 ? 'first' : 'second'
+      setCpuPlayerSide(effectiveOrder === 'first' ? 2 : 1)
+    }
+
     setGame({ initialCard: freshInitialCard, ...freshGameState })
     setHistory([])
     setPendingNextCard(null)
@@ -597,6 +604,7 @@ export default function App() {
   const handleTitleStart = (mode: GameMode, difficulty?: CpuDifficulty, turnOrder: TurnOrder = 'first') => {
     setGameMode(mode)
     if (difficulty) setCpuDifficulty(difficulty)
+    setTurnOrderSetting(turnOrder)
 
     if (mode === 'cpu') {
       const effectiveOrder = turnOrder === 'random'
@@ -826,10 +834,10 @@ export default function App() {
 
   // CPU対戦時のプレイヤー名
   const player1Name = gameMode === 'cpu'
-    ? (cpuPlayerSide === 1 ? 'CPU' : 'PLAYER １')
+    ? (cpuPlayerSide === 1 ? 'CPU' : 'PLAYER')
     : 'PLAYER １'
   const player2Name = gameMode === 'cpu'
-    ? (cpuPlayerSide === 2 ? 'CPU' : 'PLAYER ２')
+    ? (cpuPlayerSide === 2 ? 'CPU' : 'PLAYER')
     : 'PLAYER ２'
   const currentPlayerName = gameState.currentPlayer === 1 ? player1Name : player2Name
 
