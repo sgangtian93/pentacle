@@ -121,6 +121,23 @@ body {
   animation: pulseGlow 1.5s infinite ease-in-out;
 }
 
+/* カード設置選択マスのパルス発光 */
+@keyframes placementPulseGlow {
+  0% {
+    box-shadow: 0 0 4px rgba(59, 130, 246, 0.5), inset 0 0 4px rgba(59, 130, 246, 0.3);
+  }
+  50% {
+    box-shadow: 0 0 14px rgba(59, 130, 246, 0.9), inset 0 0 8px rgba(59, 130, 246, 0.5);
+  }
+  100% {
+    box-shadow: 0 0 4px rgba(59, 130, 246, 0.5), inset 0 0 4px rgba(59, 130, 246, 0.3);
+  }
+}
+
+.placement-selected-glow {
+  animation: placementPulseGlow 1.5s infinite ease-in-out;
+}
+
 /* --- 回転演出スタイル --- */
 
 /* カード選択中の回転案内スピンオーラ */
@@ -399,6 +416,18 @@ body {
     color: #ffffff;
   }
 
+  .mobile-header-btn-menu {
+    background-color: rgba(55, 65, 81, 0.95);
+    color: #ffffff;
+    border-color: rgba(156, 163, 175, 0.3);
+  }
+
+  .mobile-header-btn-restart {
+    background-color: rgba(127, 29, 29, 0.9);
+    color: #fca5a5;
+    border-color: rgba(185, 28, 28, 0.5);
+  }
+
   .mobile-turn-panel {
     width: 100%;
     max-width: 420px;
@@ -431,6 +460,16 @@ body {
     padding: 10px 14px;
     box-sizing: border-box;
     color: #ffffff;
+  }
+
+  /* フェーズ枠外アクションボタングループ */
+  .phase-outer-actions {
+    pointer-events: auto;
+    touch-action: none;
+  }
+
+  .phase-outer-btn {
+    white-space: nowrap;
   }
 }
 
@@ -520,3 +559,356 @@ button:active {
 button:hover {
   filter: brightness(1.1);
 }
+
+/* メニュードロップダウンアニメーション */
+@keyframes menuDropDown {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* ========================================
+   タイトル画面スタイル
+   ======================================== */
+
+/* 全画面オーバーレイ */
+.title-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(ellipse at 40% 30%, #1a1f3a 0%, #0d1117 60%, #0a0d18 100%);
+  overflow: hidden;
+}
+
+/* 星パーティクル */
+.title-stars {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.title-star {
+  position: absolute;
+  border-radius: 50%;
+  background: #ffffff;
+  opacity: 0;
+  animation: starTwinkle var(--duration, 3s) ease-in-out infinite;
+}
+
+@keyframes starTwinkle {
+  0%, 100% { opacity: 0; transform: scale(0.6); }
+  50% { opacity: 0.85; transform: scale(1); }
+}
+
+/* メインカード */
+.title-card {
+  position: relative;
+  z-index: 10;
+  width: min(480px, 90vw);
+  padding: 40px 36px 32px;
+  background: rgba(17, 24, 39, 0.88);
+  border: 1px solid rgba(139, 92, 246, 0.35);
+  border-radius: 24px;
+  box-shadow:
+    0 0 60px rgba(109, 40, 217, 0.25),
+    0 24px 60px rgba(0, 0, 0, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  text-align: center;
+  animation: titleCardAppear 0.7s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes titleCardAppear {
+  from {
+    opacity: 0;
+    transform: translateY(24px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* ロゴエリア */
+.title-logo-area {
+  margin-bottom: 32px;
+}
+
+.title-pentacle-icon {
+  font-size: 48px;
+  line-height: 1;
+  margin-bottom: 10px;
+  filter: drop-shadow(0 0 16px rgba(251, 191, 36, 0.8));
+  animation: iconFloat 3s ease-in-out infinite;
+}
+
+@keyframes iconFloat {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-6px); }
+}
+
+.title-game-name {
+  margin: 0 0 8px;
+  font-size: 36px;
+  font-weight: 900;
+  letter-spacing: 4px;
+  background: linear-gradient(135deg, #f3f4f6 0%, #a78bfa 50%, #60a5fa 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  text-shadow: none;
+}
+
+.title-catchcopy {
+  margin: 0;
+  font-size: 13px;
+  color: #9ca3af;
+  letter-spacing: 1px;
+}
+
+/* セクション */
+.title-section {
+  animation: sectionFadeIn 0.35s ease forwards;
+}
+
+@keyframes sectionFadeIn {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.title-section-label {
+  margin: 0 0 16px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  color: #6b7280;
+  text-transform: uppercase;
+}
+
+/* モード選択ボタン群 */
+.title-mode-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.title-mode-btn {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 20px;
+  border-radius: 14px;
+  border: 2px solid transparent;
+  background: rgba(31, 41, 55, 0.8);
+  cursor: pointer;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease, background 0.18s ease;
+  text-align: left;
+  width: 100%;
+}
+
+.title-mode-btn--local {
+  border-color: rgba(59, 130, 246, 0.3);
+}
+.title-mode-btn--local:hover,
+.title-mode-btn--local.hovered {
+  border-color: #3b82f6;
+  background: rgba(37, 99, 235, 0.2);
+  box-shadow: 0 0 24px rgba(59, 130, 246, 0.4);
+  transform: translateY(-2px);
+}
+
+.title-mode-btn--cpu {
+  border-color: rgba(168, 85, 247, 0.3);
+}
+.title-mode-btn--cpu:hover,
+.title-mode-btn--cpu.hovered {
+  border-color: #a855f7;
+  background: rgba(126, 34, 206, 0.2);
+  box-shadow: 0 0 24px rgba(168, 85, 247, 0.4);
+  transform: translateY(-2px);
+}
+
+.title-mode-btn__icon {
+  font-size: 28px;
+  flex-shrink: 0;
+}
+
+.title-mode-btn__text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.title-mode-btn__main {
+  font-size: 18px;
+  font-weight: 800;
+  color: #f3f4f6;
+}
+
+.title-mode-btn__sub {
+  font-size: 11px;
+  color: #9ca3af;
+  letter-spacing: 1px;
+}
+
+/* 手番選択ボタン群 */
+.title-turn-section {
+  margin-bottom: 4px;
+}
+
+.title-turn-group {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+}
+
+.title-turn-btn {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 9px 4px;
+  border-radius: 10px;
+  border: 2px solid rgba(75, 85, 99, 0.4);
+  background: rgba(31, 41, 55, 0.6);
+  color: #9ca3af;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.title-turn-btn:hover {
+  background: rgba(55, 65, 81, 0.8);
+  color: #f3f4f6;
+  border-color: rgba(156, 163, 175, 0.6);
+}
+
+.title-turn-btn.active {
+  border-color: #3b82f6;
+  background: rgba(37, 99, 235, 0.25);
+  color: #ffffff;
+  box-shadow: 0 0 14px rgba(59, 130, 246, 0.4);
+  font-weight: 700;
+}
+
+.title-turn-icon {
+  font-size: 18px;
+}
+
+.title-turn-label {
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+/* 難易度ボタン群 */
+.title-difficulty-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.title-diff-btn {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 18px;
+  border-radius: 12px;
+  border: 2px solid var(--diff-border, #6b7280);
+  background: rgba(31, 41, 55, 0.7);
+  cursor: pointer;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+  text-align: left;
+  width: 100%;
+  opacity: 0.85;
+}
+
+.title-diff-btn:hover,
+.title-diff-btn.hovered {
+  background: color-mix(in srgb, var(--diff-color, #6b7280) 20%, transparent);
+  box-shadow: 0 0 20px var(--diff-glow, rgba(107,114,128,0.4));
+  transform: translateX(4px);
+  opacity: 1;
+}
+
+.title-diff-btn__emoji {
+  font-size: 22px;
+  flex-shrink: 0;
+}
+
+.title-diff-btn__labels {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.title-diff-btn__main {
+  font-size: 16px;
+  font-weight: 800;
+  color: #f3f4f6;
+}
+
+.title-diff-btn__en {
+  font-size: 13px;
+  font-weight: 400;
+  color: #9ca3af;
+}
+
+.title-diff-btn__desc {
+  font-size: 11px;
+  color: #9ca3af;
+}
+
+/* 戻るボタン */
+.title-back-btn {
+  background: none;
+  border: 1px solid rgba(107, 114, 128, 0.4);
+  color: #9ca3af;
+  padding: 8px 18px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 13px;
+  transition: color 0.15s, border-color 0.15s;
+}
+
+.title-back-btn:hover {
+  color: #f3f4f6;
+  border-color: rgba(156, 163, 175, 0.6);
+  filter: none;
+}
+
+/* フッターテキスト */
+.title-footer {
+  margin: 24px 0 0;
+  font-size: 11px;
+  color: #4b5563;
+  letter-spacing: 1px;
+}
+
+/* スマホ対応 */
+@media (max-width: 480px) {
+  .title-card {
+    padding: 28px 20px 24px;
+  }
+  .title-game-name {
+    font-size: 28px;
+    letter-spacing: 2px;
+  }
+  .title-pentacle-icon {
+    font-size: 40px;
+  }
+}
+
+/* --- 直前アクション（設置・回転）ハイライトスタイル --- */
+
+

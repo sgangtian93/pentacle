@@ -6,8 +6,12 @@ type Props = {
   onClose: () => void
   showStoneText?: boolean
   onToggleShowStoneText?: (show: boolean) => void
+  confirmAction?: boolean
+  onToggleConfirmAction?: (confirm: boolean) => void
   confirmRotate?: boolean
   onToggleConfirmRotate?: (confirm: boolean) => void
+  showLastActionHighlight?: boolean
+  onToggleShowLastActionHighlight?: (show: boolean) => void
 }
 
 export const SettingsModal: React.FC<Props> = ({
@@ -15,18 +19,24 @@ export const SettingsModal: React.FC<Props> = ({
   onClose,
   showStoneText = false,
   onToggleShowStoneText,
+  confirmAction: confirmActionProp,
+  onToggleConfirmAction,
   confirmRotate = true,
-  onToggleConfirmRotate
+  onToggleConfirmRotate,
+  showLastActionHighlight = false,
+  onToggleShowLastActionHighlight
 }) => {
+  const confirmAction = confirmActionProp !== undefined ? confirmActionProp : confirmRotate
+  const handleToggleConfirmAction = onToggleConfirmAction || onToggleConfirmRotate
   const [seVol, setSeVol] = useState(soundManager.getSeVolume())
   const [bgmVol, setBgmVol] = useState(soundManager.getBgmVolume())
   const [isMuted, setIsMuted] = useState(soundManager.getIsMuted())
   const [isBgmPlaying, setIsBgmPlaying] = useState(soundManager.getIsBgmPlaying())
   const [currentPreset, setCurrentPreset] = useState<SoundPreset>(soundManager.getPreset())
 
-  // 折りたたみ（アコーディオン）状態
-  const [isGameSettingsOpen, setIsGameSettingsOpen] = useState(true)
-  const [isSoundSettingsOpen, setIsSoundSettingsOpen] = useState(true)
+  // 折りたたみ（アコーディオン）状態（デフォルトで折りたたむ）
+  const [isGameSettingsOpen, setIsGameSettingsOpen] = useState(false)
+  const [isSoundSettingsOpen, setIsSoundSettingsOpen] = useState(false)
 
   // ドラッグスクロール用
   const contentRef = useRef<HTMLDivElement>(null)
@@ -443,33 +453,61 @@ export const SettingsModal: React.FC<Props> = ({
                   </button>
                 </div>
 
-                {/* 回転選択時の確認表示設定 */}
+                {/* カード設置・回転時の確認表示設定 */}
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#111827', padding: '12px 14px', borderRadius: '10px' }}>
                   <div>
-                    <div style={{ fontWeight: 'bold', color: '#f3f4f6' }}>回転選択時の確認表示</div>
+                    <div style={{ fontWeight: 'bold', color: '#f3f4f6' }}>カード設置・回転時の確認表示</div>
                     <div style={{ fontSize: '11px', color: '#9ca3af' }}>
-                      {confirmRotate ? '選択後にボタンで回転を確定します' : '盤面のカード選択時に即回転し終了します'}
+                      {confirmAction ? '選択後にボタンで設置・回転を確定します' : 'マスやカードのタップ時に即座に設置・回転を行います'}
                     </div>
                   </div>
                   <button
                     onClick={() => {
                       soundManager.playClick()
-                      onToggleConfirmRotate?.(!confirmRotate)
+                      handleToggleConfirmAction?.(!confirmAction)
                     }}
                     style={{
                       padding: '6px 14px',
                       borderRadius: '20px',
                       border: 'none',
-                      backgroundColor: confirmRotate ? '#10b981' : '#4b5563',
+                      backgroundColor: confirmAction ? '#10b981' : '#4b5563',
                       color: '#ffffff',
                       fontWeight: 'bold',
                       fontSize: '12px',
                       cursor: 'pointer',
                       transition: 'all 0.2s ease',
-                      boxShadow: confirmRotate ? '0 0 10px rgba(16, 185, 129, 0.4)' : 'none'
+                      boxShadow: confirmAction ? '0 0 10px rgba(16, 185, 129, 0.4)' : 'none'
                     }}
                   >
-                    {confirmRotate ? 'ON' : 'OFF'}
+                    {confirmAction ? 'ON' : 'OFF'}
+                  </button>
+                </div>
+
+                {/* 直前カードのハイライト設定 */}
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#111827', padding: '12px 14px', borderRadius: '10px' }}>
+                  <div>
+                    <div style={{ fontWeight: 'bold', color: '#f3f4f6' }}>直前カードのハイライト</div>
+                    <div style={{ fontSize: '11px', color: '#9ca3af' }}>直前に設置・回転されたカードを色強調します</div>
+                  </div>
+                  <button
+                    onClick={() => {
+                      soundManager.playClick()
+                      onToggleShowLastActionHighlight?.(!showLastActionHighlight)
+                    }}
+                    style={{
+                      padding: '6px 14px',
+                      borderRadius: '20px',
+                      border: 'none',
+                      backgroundColor: showLastActionHighlight ? '#10b981' : '#4b5563',
+                      color: '#ffffff',
+                      fontWeight: 'bold',
+                      fontSize: '12px',
+                      cursor: 'pointer',
+                      transition: 'all 0.2s ease',
+                      boxShadow: showLastActionHighlight ? '0 0 10px rgba(16, 185, 129, 0.4)' : 'none'
+                    }}
+                  >
+                    {showLastActionHighlight ? 'ON' : 'OFF'}
                   </button>
                 </div>
               </>

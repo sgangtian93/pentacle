@@ -73,6 +73,13 @@ export type Card = CardData & {
   isRotated: boolean
 }
 
+// 直前のプレイヤーの行動情報
+export type LastActionInfo = {
+  player: Player
+  placedCardId: string | null
+  rotatedCardId: string | null
+}
+
 // ゲーム全体の状態
 export type GameState = {
   currentPlayer: Player
@@ -80,6 +87,7 @@ export type GameState = {
   winner: Player | null
   winningColor: Color | null
   isInitialRotation?: boolean // 初期カードの回転フェーズかどうか
+  lastAction?: LastActionInfo | null // 直前プレイヤーの行動情報
 }
 
 // 空の盤面を生成する関数

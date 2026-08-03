@@ -1,5 +1,5 @@
 import React, { useState, useRef } from 'react'
-import type { Board, Color, Phase, Card } from '../game'
+import type { Board, Color, Phase, Card, LastActionInfo } from '../game'
 import { WIDTH, CELL_SIZE, CELL_GAP, BOARD_PAD, BOARD_MARGIN_TOP, ZOOM_DEFAULT, ZOOM_MIN, ZOOM_MAX, ZOOM_STEP, ZOOM_WHEEL_STEP, WIN_LENGTH } from '../game'
 
 type Props = {
@@ -8,10 +8,13 @@ type Props = {
   validPlacements?: { x: number; y: number }[]
   placedCards?: Card[]
   selectedCardId?: string | null  // 回転フェーズで選択中のカードID
+  selectedPlacement?: { x: number; y: number } | null // 設置フェーズで選択中のマス座標
   animatingRotateCardId?: string | null // 現在回転アニメーション実行中のカードID
   onCellClick?: (x: number, y: number) => void
   onSelectCard?: (cardId: string | null) => void  // カード選択（nullで解除）
   showStoneText?: boolean
+  isCpuTurn?: boolean
+  lastAction?: LastActionInfo | null
 }
 
 /**
@@ -32,10 +35,13 @@ export const BoardView: React.FC<Props> = ({
   validPlacements = [],
   placedCards = [],
   selectedCardId = null,
+  selectedPlacement = null,
   animatingRotateCardId = null,
   onCellClick,
   onSelectCard,
-  showStoneText = false
+  showStoneText = false,
+  isCpuTurn = false,
+  lastAction = null
 }) => {
   // 配置フェーズ時に、マウスが乗っている「カードの基点位置」を記録
   const [hoverPos, setHoverPos] = useState<{ x: number; y: number } | null>(null)
@@ -444,8 +450,8 @@ export const BoardView: React.FC<Props> = ({
         >
           {board.map((row, y) =>
             row.map((cell, x) => {
-              const validBase = phase === 'place' && isValidBase(x, y)
-              const hovered = phase === 'place' && isHoveredPlacement(x, y)
+              const validBase = !isCpuTurn && phase === 'place' && isValidBase(x, y)
+              const hovered = !isCpuTurn && phase === 'place' && !cell.occupied && isHoveredPlacement(x, y)
               const hasStone = cell.occupied && cell.stone
               const cardId = cell.stone?.cardId
 
@@ -454,7 +460,9 @@ export const BoardView: React.FC<Props> = ({
                * ドラッグで移動していない場合のみクリックとして処理する
                */
               const handleCellPointerUp = (e: React.PointerEvent) => {
+                setHoverPos(null)
                 if (dragInfo.current.hasMoved) return
+                if (isCpuTurn) return
                 e.preventDefault()
 
                 if (phase === 'place' && validBase && onCellClick) {
@@ -465,12 +473,38 @@ export const BoardView: React.FC<Props> = ({
                 }
               }
 
+              // 直前アクション（直前設置 / 直前回転）の判定
+              const isLastPlaced = Boolean(lastAction && lastAction.placedCardId && cardId === lastAction.placedCardId)
+              const isLastRotated = Boolean(lastAction && lastAction.rotatedCardId && cardId === lastAction.rotatedCardId)
+              const isLastBoth = isLastPlaced && isLastRotated
+
               // セルの見た目（背景色・枠線・カーソル）
               let bg = '#1f2937'
               let border = '1px solid #4b5563'
               let cursor = 'default'
 
-              if (phase === 'place') {
+              // 直前アクション（設置・回転）によるセル背景色＆枠線ハイライト
+              if (isLastBoth) {
+                bg = '#3b0764' // 濃いバイオレット
+                border = '2px solid #c084fc'
+              } else if (isLastPlaced) {
+                bg = '#064e3b' // 濃いエメラルドグリーン
+                border = '2px solid #34d399'
+              } else if (isLastRotated) {
+                bg = '#701a75' // 濃いパープル/マゼンタ
+                border = '2px solid #f472b6'
+              }
+
+              const isSelectedPlacementCell = Boolean(
+                !isCpuTurn &&
+                selectedPlacement &&
+                phase === 'place' &&
+                !cell.occupied &&
+                ((x === selectedPlacement.x && y === selectedPlacement.y) ||
+                 (x === selectedPlacement.x && y === selectedPlacement.y + 1))
+              )
+
+              if (!isCpuTurn && phase === 'place') {
                 if (validBase) {
                   // 配置可能マス（青い破線）
                   border = '2px dashed #60a5fa'
@@ -481,7 +515,13 @@ export const BoardView: React.FC<Props> = ({
                   // ホバー中のカード2マスを濃い青でハイライト
                   bg = '#2563eb'
                 }
-              } else if (phase === 'rotate' && cardId) {
+                if (isSelectedPlacementCell) {
+                  // 確定待ちで選択中の配置マス：明るいシアン/青で発光強調
+                  border = '2px solid #38bdf8'
+                  bg = '#1d4ed8'
+                  cursor = 'pointer'
+                }
+              } else if (!isCpuTurn && phase === 'rotate' && cardId) {
                 if (cardId === selectedCardId) {
                   // 選択中のカード：明るいオレンジで強調
                   border = '2px solid #f97316'
@@ -489,17 +529,17 @@ export const BoardView: React.FC<Props> = ({
                   cursor = 'pointer'
                 } else {
                   // 未選択の回転可能カード
-                  border = '2px solid #f59e0b'
+                  if (!isLastPlaced && !isLastRotated) {
+                    border = '2px solid #f59e0b'
+                  }
                   cursor = 'pointer'
                 }
               }
 
               const isSelectedCard = phase === 'rotate' && cardId && cardId === selectedCardId
               const isRotatingCard = Boolean(cardId && animatingRotateCardId && cardId === animatingRotateCardId)
-              const isInitialCardCell = placedCards.length > 0 && cardId === placedCards[0].id
               const targetCard = cardId ? placedCards.find(c => c.id === cardId) : null
               const isTopCell = Boolean(targetCard && targetCard.x === x && targetCard.y === y)
-              const isBottomCell = Boolean(targetCard && targetCard.x === x && targetCard.y + 1 === y)
               const isTopCellOfSelectedCard = isSelectedCard && isTopCell
 
               const rotateAnimClass = isRotatingCard
@@ -512,10 +552,11 @@ export const BoardView: React.FC<Props> = ({
                 <div
                   key={`${x}-${y}`}
                   id={`cell-${x}-${y}`}
-                  className={`cell ${isSelectedCard ? 'card-selected-glow' : ''} ${isRotatingCard ? `card-rotating-flash ${rotateAnimClass}` : ''} ${isInitialCardCell ? 'initial-impact-cell' : ''}`}
+                  className={`cell ${isSelectedPlacementCell ? 'placement-selected-glow' : ''} ${isSelectedCard ? 'card-selected-glow' : ''} ${isRotatingCard ? `card-rotating-flash ${rotateAnimClass}` : ''}`}
                   onPointerUp={handleCellPointerUp}
-                  onMouseEnter={() => {
-                    if (phase === 'place' && validBase) {
+                  onMouseEnter={(e) => {
+                    if ('pointerType' in e.nativeEvent && (e.nativeEvent as PointerEvent).pointerType === 'touch') return
+                    if (!isCpuTurn && phase === 'place' && validBase) {
                       setHoverPos({ x, y })
                     }
                   }}
@@ -532,7 +573,7 @@ export const BoardView: React.FC<Props> = ({
                     cursor,
                     position: 'relative',
                     boxSizing: 'border-box',
-                    transition: 'background-color 0.15s ease'
+                    transition: 'background-color 0.15s ease, border-color 0.15s ease'
                   }}
                   role="button"
                   aria-label={`cell-${x}-${y}`}

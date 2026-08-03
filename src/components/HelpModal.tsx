@@ -114,7 +114,7 @@ export const HelpModal: React.FC<Props> = ({ isOpen, onClose }) => {
           onPointerCancel={handlePointerUp}
           style={{
             display: 'flex',
-            justify: 'space-between',
+            justifyContent: 'space-between',
             alignItems: 'center',
             marginBottom: '20px',
             borderBottom: '1px solid #374151',

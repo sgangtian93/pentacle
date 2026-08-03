@@ -3,9 +3,10 @@ import React, { useEffect, useState } from 'react'
 type Props = {
   currentPlayer: 1 | 2
   phase: string
+  playerName?: string // 省略時は「PLAYER １/２」を使用
 }
 
-export const TurnBanner: React.FC<Props> = ({ currentPlayer, phase }) => {
+export const TurnBanner: React.FC<Props> = ({ currentPlayer, phase, playerName }) => {
   const [visible, setVisible] = useState(false)
   const [bannerText, setBannerText] = useState('')
   const [pColor, setPColor] = useState('#2563eb')
@@ -16,7 +17,8 @@ export const TurnBanner: React.FC<Props> = ({ currentPlayer, phase }) => {
       return
     }
 
-    const text = `PLAYER ${currentPlayer === 1 ? '１' : '２'} のターン`
+    const name = playerName ?? `PLAYER ${currentPlayer === 1 ? '１' : '２'}`
+    const text = `${name} のターン`
     const color = currentPlayer === 1 ? '#2563eb' : '#d97706'
 
     setBannerText(text)
@@ -28,7 +30,7 @@ export const TurnBanner: React.FC<Props> = ({ currentPlayer, phase }) => {
     }, 1200)
 
     return () => clearTimeout(timer)
-  }, [currentPlayer, phase])
+  }, [currentPlayer, phase, playerName])
 
   if (!visible) return null
 

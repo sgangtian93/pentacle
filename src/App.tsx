@@ -6,6 +6,7 @@ import { SettingsModal } from './components/SettingsModal'
 import { TurnBanner } from './components/TurnBanner'
 import { Confetti } from './components/Confetti'
 import { CardFlyAnimation } from './components/CardFlyAnimation'
+import { TitleScreen, GameMode, CpuDifficulty, TurnOrder } from './components/TitleScreen'
 import { soundManager } from './utils/audio'
 import {
   setupInitialGame,
@@ -14,12 +15,16 @@ import {
   getUpdatedCellsForCard,
   getValidPlacementCells,
   drawRandomCardData,
+  pickCpuPlace,
+  pickCpuRotate,
   WIDTH,
   HEIGHT,
   WIN_LENGTH,
   Card,
   CardData,
-  Color
+  Color,
+  Player,
+  LastActionInfo
 } from './game'
 
 const _initialGame = setupInitialGame()
@@ -29,14 +34,23 @@ const _initialGenerateId = _initialGame.generateId
 // history に保存するゲーム状態のスナップショット型
 type GameSnapshot = Omit<ReturnType<typeof setupInitialGame>, 'generateId'>
 
+// 「一手戻す」ボタンの表示設定（表示したい場合は true に変更してください）
+const SHOW_UNDO_BUTTON = false
+
 export default function App() {
   // ゲーム全体の状態
   const [game, setGame] = useState(() => _initialGameState)
+
+  // ゲームモード・難易度・CPUプレイヤーサイド (1 or 2)
+  const [gameMode, setGameMode] = useState<GameMode | 'title'>('title')
+  const [cpuDifficulty, setCpuDifficulty] = useState<CpuDifficulty>('level3')
+  const [cpuPlayerSide, setCpuPlayerSide] = useState<Player>(2)
 
   // モーダル表示状態・音声状態
   const [isHelpOpen, setIsHelpOpen] = useState(false)
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
   const [isMuted, setIsMuted] = useState(soundManager.getIsMuted())
+  const [isMenuOpen, setIsMenuOpen] = useState(false)
   const [isBgmPlaying, setIsBgmPlaying] = useState(soundManager.getIsBgmPlaying())
 
   // 石のテキスト（Ｒ・Ｇ・Ｂ）表示フラグ（デフォルト: false）
@@ -56,20 +70,40 @@ export default function App() {
     } catch (_) {}
   }
 
-  // 回転選択時の確認表示フラグ（デフォルト: true）
-  const [confirmRotate, setConfirmRotate] = useState<boolean>(() => {
+  // カード設置・回転時の確認表示フラグ（デフォルト: true）
+  const [confirmAction, setConfirmAction] = useState<boolean>(() => {
     try {
-      const saved = localStorage.getItem('pentacle_confirm_rotate')
-      return saved === null ? true : saved === 'true'
+      const saved = localStorage.getItem('pentacle_confirm_action')
+      if (saved !== null) return saved === 'true'
+      const legacySaved = localStorage.getItem('pentacle_confirm_rotate')
+      return legacySaved === null ? true : legacySaved === 'true'
     } catch (_) {
       return true
     }
   })
 
-  const handleToggleConfirmRotate = (val: boolean) => {
-    setConfirmRotate(val)
+  const handleToggleConfirmAction = (val: boolean) => {
+    setConfirmAction(val)
     try {
+      localStorage.setItem('pentacle_confirm_action', String(val))
       localStorage.setItem('pentacle_confirm_rotate', String(val))
+    } catch (_) {}
+  }
+
+  // 直前アクション（設置・回転カード）のハイライト表示フラグ（デフォルト: false）
+  const [showLastActionHighlight, setShowLastActionHighlight] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('pentacle_show_last_action_highlight')
+      return saved === 'true'
+    } catch (_) {
+      return false
+    }
+  })
+
+  const handleToggleShowLastActionHighlight = (val: boolean) => {
+    setShowLastActionHighlight(val)
+    try {
+      localStorage.setItem('pentacle_show_last_action_highlight', String(val))
     } catch (_) {}
   }
 
@@ -127,8 +161,32 @@ export default function App() {
 
   // 回転フェーズで選択中のカードID
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null)
+  // 設置フェーズで選択中のマス座標
+  const [selectedPlacement, setSelectedPlacement] = useState<{ x: number; y: number } | null>(null)
   // 回転アニメーション実行中のカードID
   const [animatingRotateCardId, setAnimatingRotateCardId] = useState<string | null>(null)
+
+  // 現ターンで設置・回転されたカードID（手番終了時に lastAction へ反映）
+  const [currentPlacedCardId, setCurrentPlacedCardId] = useState<string | null>(null)
+  const [currentRotatedCardId, setCurrentRotatedCardId] = useState<string | null>(null)
+  const currentPlacedCardIdRef = useRef<string | null>(null)
+  const currentRotatedCardIdRef = useRef<string | null>(null)
+
+  const updatePlacedCardId = (id: string | null) => {
+    currentPlacedCardIdRef.current = id
+    setCurrentPlacedCardId(id)
+  }
+
+  const updateRotatedCardId = (id: string | null) => {
+    currentRotatedCardIdRef.current = id
+    setCurrentRotatedCardId(id)
+  }
+
+  // CPUが思考中かどうか（UI ロック用）
+  const [isCpuThinking, setIsCpuThinking] = useState(false)
+  // useRef で二重起動を防ぐ（state だと setIsCpuThinking が再レンダーを起こし、
+  // cleanup→再起動のループでタイマーがキャンセルされてしまうため）
+  const cpuThinkingRef = useRef(false)
 
   // 履歴保存処理
   const saveHistory = () => {
@@ -143,11 +201,21 @@ export default function App() {
     setHistory(prev => prev.slice(0, -1))
     setGame(previousGame)
     setSelectedCardId(null)
-    setPendingNextCard(null) // 一手戻す時はネクスト補充もキャンセル
+    setPendingNextCard(null)
+    setSelectedPlacement(null)
+    setSelectedCardId(null)
+    updatePlacedCardId(null)
+    updateRotatedCardId(null) // 一手戻す時はネクスト補充もキャンセル
+    updatePlacedCardId(null)
+    updateRotatedCardId(null)
   }
 
   // ゲーム状態の分割
   const { board, nextCards, placedCards, gameState } = game
+
+  // CPUのターンかどうか（プレイヤー操作の無効化判定）
+  const isCpuTurn = gameMode === 'cpu' && gameState.currentPlayer === cpuPlayerSide
+  const isPlayerDisabled = isCpuTurn || isCpuThinking
 
   // 配置可能マスを計算
   const validPlacements = useMemo(() => {
@@ -155,10 +223,40 @@ export default function App() {
     return getValidPlacementCells(board)
   }, [board, gameState.phase])
 
-  // ユーザーが配置可能マスをタップした時の処理（アニメーションを起動）
+  // 配置可能マスがタップされた時の処理（選択または直ちに配置）
+  const handleCellClick = (x: number, y: number) => {
+    if (gameState.phase !== 'place') return
+    if (activeFly !== null) return // アニメーション進行中の重複タップを防止
+    if (isPlayerDisabled) return // CPUのターン中・思考中はプレイヤー操作を無効化
+
+    if (!confirmAction) {
+      // 確認表示OFFの場合：タップした瞬間に即座に設置
+      setSelectedPlacement(null)
+      handlePlaceCard(x, y)
+    } else {
+      // 確認表示ONの場合：タップした場所を選択状態にし、効果音を再生
+      soundManager.playSelect()
+      setSelectedPlacement({ x, y })
+    }
+  }
+
+  // 選択中のマスにカード配置を確定
+  const handleConfirmPlace = () => {
+    if (!selectedPlacement) return
+    if (gameState.phase !== 'place') return
+    if (activeFly !== null) return
+    if (isPlayerDisabled) return
+
+    const { x, y } = selectedPlacement
+    setSelectedPlacement(null)
+    handlePlaceCard(x, y)
+  }
+
+  // ユーザーが配置可能マスに実際にカードを配置する処理（アニメーションを起動）
   const handlePlaceCard = (x: number, y: number) => {
     if (gameState.phase !== 'place') return
     if (activeFly !== null) return // アニメーション進行中の重複タップを防止
+    if (isPlayerDisabled) return // CPUのターン中・思考中はプレイヤー操作を無効化
 
     const currentCardData = nextCards[0]
     if (!currentCardData) return
@@ -213,6 +311,7 @@ export default function App() {
     const res = placeCard(newBoard, cardToPlace)
 
     if (res.ok) {
+      updatePlacedCardId(cardToPlace.id)
       const newPlacedCards = [...placedCards, cardToPlace]
 
       // 勝敗判定
@@ -235,6 +334,8 @@ export default function App() {
         // 配置後は回転フェーズへ移行。次のネクストはターン終了まで隠す
         const drawnCard = drawRandomCardData(generateIdRef.current)
         setPendingNextCard(drawnCard)
+        setSelectedPlacement(null)
+        setSelectedCardId(null)
 
         setGame({
           ...game,
@@ -251,12 +352,31 @@ export default function App() {
   }
 
   // ターン終了処理（回転スキップ時などの交代）
-  const handleEndTurn = (updatedBoard = board, updatedPlaced = placedCards) => {
+  const handleEndTurn = (
+    updatedBoard = board,
+    updatedPlaced = placedCards,
+    overridePlacedId?: string | null,
+    overrideRotatedId?: string | null
+  ) => {
     // ターン終了時に隠していた次のネクストカードを補充する
     const newNextCards = pendingNextCard
       ? [...game.nextCards, pendingNextCard]
       : game.nextCards
     setPendingNextCard(null)
+    setSelectedPlacement(null)
+    setSelectedCardId(null)
+
+    const pId = overridePlacedId !== undefined ? overridePlacedId : currentPlacedCardIdRef.current
+    const rId = overrideRotatedId !== undefined ? overrideRotatedId : currentRotatedCardIdRef.current
+
+    const lastActionInfo: LastActionInfo = {
+      player: gameState.currentPlayer,
+      placedCardId: pId,
+      rotatedCardId: rId
+    }
+
+    updatePlacedCardId(null)
+    updateRotatedCardId(null)
 
     setGame({
       ...game,
@@ -267,7 +387,8 @@ export default function App() {
         currentPlayer: gameState.currentPlayer === 1 ? 2 : 1,
         phase: 'place',
         winner: null,
-        winningColor: null
+        winningColor: null,
+        lastAction: lastActionInfo
       }
     })
   }
@@ -275,8 +396,10 @@ export default function App() {
   // カード選択（回転フェーズ）
   const handleSelectCard = (cardId: string | null) => {
     if (gameState.phase !== 'rotate') return
+    if (isPlayerDisabled) return // CPUのターン中・思考中はプレイヤー操作を無効化
+    setSelectedPlacement(null) // 設置選択状態をクリア
 
-    if (!confirmRotate) {
+    if (!confirmAction) {
       // 回転確認がオフの場合：カードタップ時に即座に回転アニメーション→回転確定してターン終了
       if (cardId) {
         if (animatingRotateCardId) return
@@ -308,6 +431,7 @@ export default function App() {
   // 選択中のカードを回転してターン終了
   const handleConfirmRotate = () => {
     if (animatingRotateCardId) return
+    if (isPlayerDisabled) return // CPUのターン中・思考中はプレイヤー操作を無効化
 
     if (selectedCardId) {
       if (gameState.phase !== 'rotate') return
@@ -378,6 +502,12 @@ export default function App() {
         : game.nextCards
       setPendingNextCard(null)
 
+      const lastActionInfo: LastActionInfo = {
+        player: 1,
+        placedCardId: initialCardRef.current.id,
+        rotatedCardId: cardId
+      }
+
       setGame({
         ...game,
         board: newBoard,
@@ -388,11 +518,12 @@ export default function App() {
           phase: 'place',
           winner: null,
           winningColor: null,
-          isInitialRotation: false
+          isInitialRotation: false,
+          lastAction: lastActionInfo
         }
       })
     } else {
-      handleEndTurn(newBoard, newPlacedCards)
+      handleEndTurn(newBoard, newPlacedCards, undefined, cardId)
     }
   }
 
@@ -405,6 +536,12 @@ export default function App() {
       : game.nextCards
     setPendingNextCard(null)
 
+    const lastActionInfo: LastActionInfo = {
+      player: 1,
+      placedCardId: initialCardRef.current.id,
+      rotatedCardId: null
+    }
+
     setGame({
       ...game,
       nextCards: newNextCards,
@@ -413,13 +550,14 @@ export default function App() {
         phase: 'place',
         winner: null,
         winningColor: null,
-        isInitialRotation: false
+        isInitialRotation: false,
+        lastAction: lastActionInfo
       }
     })
   }
 
-  // リスタート
-  const handleReset = () => {
+  // リスタート（タイトルに戻らずそのままゲームをやり直す）
+  const handleRestart = () => {
     soundManager.playReset()
     const fresh = setupInitialGame()
     const { generateId: freshGenId, initialCard: freshInitialCard, ...freshGameState } = fresh
@@ -435,6 +573,226 @@ export default function App() {
       isInitial: true
     })
   }
+
+  // タイトルに戻る
+  const handleGoToTitle = () => {
+    soundManager.playReset()
+    setGameMode('title')
+    const fresh = setupInitialGame()
+    const { generateId: freshGenId, initialCard: freshInitialCard, ...freshGameState } = fresh
+    generateIdRef.current = freshGenId
+    initialCardRef.current = freshInitialCard
+    setGame({ initialCard: freshInitialCard, ...freshGameState })
+    setHistory([])
+    setPendingNextCard(null)
+    setActiveFly({
+      cardData: fresh.nextCards[0],
+      targetX: freshInitialCard.x,
+      targetY: freshInitialCard.y,
+      isInitial: true
+    })
+  }
+
+  // モード開始（タイトル画面から呼ばれる）
+  const handleTitleStart = (mode: GameMode, difficulty?: CpuDifficulty, turnOrder: TurnOrder = 'first') => {
+    setGameMode(mode)
+    if (difficulty) setCpuDifficulty(difficulty)
+
+    if (mode === 'cpu') {
+      const effectiveOrder = turnOrder === 'random'
+        ? (Math.random() < 0.5 ? 'first' : 'second')
+        : turnOrder
+      setCpuPlayerSide(effectiveOrder === 'first' ? 2 : 1)
+    }
+  }
+
+  // ─── CPU 自動実行 ──────────────────────────────────────────────────────
+  // CPU対戦モードかつ CPU のターンになったら自動で動く
+  useEffect(() => {
+    // ガード条件
+    if (gameMode !== 'cpu') return
+    if (gameState.currentPlayer !== cpuPlayerSide) return
+    if (gameState.phase === 'gameover') return
+    if (activeFly !== null) return          // カードのフライアニメーション中は待つ
+    if (cpuThinkingRef.current) return      // 既に思考タイマーが動いている
+
+    // ── 配置フェーズ ──
+    if (gameState.phase === 'place') {
+      const currentCardData = nextCards[0]
+      if (!currentCardData) return
+
+      // Ref でフラグをセット（再レンダーを起こさない）
+      cpuThinkingRef.current = true
+      setIsCpuThinking(true)
+
+      const thinkDelay = 200 + Math.random() * 200 // 0.2〜0.4秒に高速化
+      const tid = setTimeout(() => {
+        const decision = pickCpuPlace(board, currentCardData, cpuDifficulty, placedCards, nextCards)
+        if (decision) {
+          setActiveFly({
+            cardData: currentCardData,
+            targetX: decision.x,
+            targetY: decision.y,
+            isInitial: false
+          })
+        }
+        cpuThinkingRef.current = false
+        setIsCpuThinking(false)
+      }, thinkDelay)
+
+      // cleanup: コンポーネントがアンマウントされたときだけキャンセル
+      // （依存配列は変化させないので通常は呼ばれない）
+      return () => {
+        clearTimeout(tid)
+        cpuThinkingRef.current = false
+      }
+    }
+
+    // ── 回転フェーズ ──
+    if (gameState.phase === 'rotate') {
+      cpuThinkingRef.current = true
+      setIsCpuThinking(true)
+
+      const thinkDelay = 150 + Math.random() * 150 // 0.15〜0.3秒に高速化
+
+      // 回転フェーズ用: state を直接計算して setGame する（クロージャ問題を避ける）
+      // ※ handleRotateCard / handleEndTurn は関数ごと古いクロージャになるため直接使えない
+      const tid = setTimeout(() => {
+        const decision = pickCpuRotate(board, placedCards, cpuDifficulty, currentPlacedCardIdRef.current)
+        const cpuSide = gameState.currentPlayer
+        const nextSide = cpuSide === 1 ? 2 : 1
+
+        if (decision.cardId) {
+          const card = placedCards.find(c => c.id === decision.cardId)
+          if (!card) {
+            cpuThinkingRef.current = false
+            setIsCpuThinking(false)
+            return
+          }
+
+          setAnimatingRotateCardId(decision.cardId)
+          soundManager.playRotateCard()
+
+          setTimeout(() => {
+            // 回転後の盤面・カードを計算
+            const rotatedCard: Card = {
+              ...card,
+              topColor: card.bottomColor,
+              bottomColor: card.topColor,
+              isRotated: !card.isRotated
+            }
+            const newBoard = board.map(row => row.map(c => ({ ...c })))
+            newBoard[rotatedCard.y][rotatedCard.x] = {
+              ...newBoard[rotatedCard.y][rotatedCard.x],
+              stone: { color: rotatedCard.topColor, cardId: rotatedCard.id }
+            }
+            newBoard[rotatedCard.y + 1][rotatedCard.x] = {
+              ...newBoard[rotatedCard.y + 1][rotatedCard.x],
+              stone: { color: rotatedCard.bottomColor, cardId: rotatedCard.id }
+            }
+            const newPlacedCards = placedCards.map(c =>
+              c.id === decision.cardId ? rotatedCard : c
+            )
+            const win = checkWinAfterUpdate(newBoard, getUpdatedCellsForCard(rotatedCard))
+
+            if (win.win) {
+              soundManager.playWinFanfare()
+              setGame(prev => ({
+                ...prev,
+                board: newBoard,
+                placedCards: newPlacedCards,
+                gameState: {
+                  ...prev.gameState,
+                  phase: 'gameover',
+                  winner: cpuSide,
+                  winningColor: win.color || null
+                }
+              }))
+            } else {
+              // ターン終了: 相手プレイヤーの配置フェーズへ
+              setGame(prev => {
+                const newNextCards = pendingNextCard
+                  ? [...prev.nextCards, pendingNextCard]
+                  : prev.nextCards
+
+                const lastActionInfo: LastActionInfo = {
+                  player: cpuSide,
+                  placedCardId: currentPlacedCardIdRef.current,
+                  rotatedCardId: decision.cardId
+                }
+
+                return {
+                  ...prev,
+                  board: newBoard,
+                  placedCards: newPlacedCards,
+                  nextCards: newNextCards,
+                  gameState: {
+                    currentPlayer: nextSide,
+                    phase: 'place' as const,
+                    winner: null,
+                    winningColor: null,
+                    isInitialRotation: false,
+                    lastAction: lastActionInfo
+                  }
+                }
+              })
+              setPendingNextCard(null)
+              setSelectedPlacement(null)
+              setSelectedCardId(null)
+              updatePlacedCardId(null)
+              updateRotatedCardId(null)
+            }
+
+            setAnimatingRotateCardId(null)
+            cpuThinkingRef.current = false
+            setIsCpuThinking(false)
+          }, 450) // 回転アニメーション待ち
+        } else {
+          // 回転スキップ → ターン終了
+          soundManager.playClick()
+          setGame(prev => {
+            const newNextCards = pendingNextCard
+              ? [...prev.nextCards, pendingNextCard]
+              : prev.nextCards
+
+            const lastActionInfo: LastActionInfo = {
+              player: cpuSide,
+              placedCardId: currentPlacedCardIdRef.current,
+              rotatedCardId: null
+            }
+
+            return {
+              ...prev,
+              nextCards: newNextCards,
+              gameState: {
+                currentPlayer: nextSide,
+                phase: 'place' as const,
+                winner: null,
+                winningColor: null,
+                isInitialRotation: false,
+                lastAction: lastActionInfo
+              }
+            }
+          })
+          setPendingNextCard(null)
+          setSelectedPlacement(null)
+          setSelectedCardId(null)
+          updatePlacedCardId(null)
+          updateRotatedCardId(null)
+          cpuThinkingRef.current = false
+          setIsCpuThinking(false)
+        }
+      }, thinkDelay)
+
+      return () => {
+        clearTimeout(tid)
+        cpuThinkingRef.current = false
+      }
+    }
+  // 依存配列: currentPlayer と phase の変化だけをトリガーにする。
+  // activeFly が null になった（アニメーション完了）後も再トリガーされるよう含める。
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gameMode, gameState.currentPlayer, gameState.phase, activeFly, cpuPlayerSide])
 
   // ミュート切り替え
   const handleToggleMute = () => {
@@ -457,8 +815,30 @@ export default function App() {
     yellow: '黄'
   }
 
+  // 難易度日本語
+  const difficultyLabel: Record<CpuDifficulty, string> = {
+    level1: 'レベル1 (完全ランダム)',
+    level2: 'レベル2 (初級)',
+    level3: 'レベル3 (中級)',
+    level4: 'レベル4 (上級)',
+    level5: 'レベル5 (最上級)'
+  }
+
+  // CPU対戦時のプレイヤー名
+  const player1Name = gameMode === 'cpu'
+    ? (cpuPlayerSide === 1 ? 'CPU' : 'PLAYER １')
+    : 'PLAYER １'
+  const player2Name = gameMode === 'cpu'
+    ? (cpuPlayerSide === 2 ? 'CPU' : 'PLAYER ２')
+    : 'PLAYER ２'
+  const currentPlayerName = gameState.currentPlayer === 1 ? player1Name : player2Name
+
   return (
     <div className="app-container">
+      {/* タイトル画面 */}
+      {gameMode === 'title' && (
+        <TitleScreen onStart={handleTitleStart} />
+      )}
       {/* ネクスト1から盤面ターゲットセルへの移動アニメーション */}
       {activeFly && (
         <CardFlyAnimation
@@ -476,7 +856,11 @@ export default function App() {
       {gameState.phase === 'gameover' && <Confetti />}
 
       {/* ターン交代時の通知バナー */}
-      <TurnBanner currentPlayer={gameState.currentPlayer} phase={gameState.phase} />
+      <TurnBanner
+        currentPlayer={gameState.currentPlayer}
+        phase={gameState.phase}
+        playerName={currentPlayerName}
+      />
 
       {/* ヘルプ & 設定 モーダル */}
       <HelpModal isOpen={isHelpOpen} onClose={() => setIsHelpOpen(false)} />
@@ -485,8 +869,10 @@ export default function App() {
         onClose={() => setIsSettingsOpen(false)}
         showStoneText={showStoneText}
         onToggleShowStoneText={handleToggleShowStoneText}
-        confirmRotate={confirmRotate}
-        onToggleConfirmRotate={handleToggleConfirmRotate}
+        confirmAction={confirmAction}
+        onToggleConfirmAction={handleToggleConfirmAction}
+        showLastActionHighlight={showLastActionHighlight}
+        onToggleShowLastActionHighlight={handleToggleShowLastActionHighlight}
       />
 
       {/* ヘッダー */}
@@ -496,94 +882,204 @@ export default function App() {
             <span>⭐</span> PENTACLE III — ブラウザ対戦
           </h1>
           <p style={{ margin: 0, fontSize: '12px', color: '#9ca3af' }}>
-            {WIDTH} × {HEIGHT} 盤面 | 2人ローカル対戦モード
+            {WIDTH} × {HEIGHT} 盤面 |
+            {gameMode === 'cpu'
+              ? ` CPU対戦モード（${difficultyLabel[cpuDifficulty]}）`
+              : ' 2人ローカル対戦モード'}
           </p>
         </div>
 
-        {/* コントロールボタン群 */}
-        <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-          <button
-            onClick={handleToggleBgm}
-            disabled={isMuted}
-            style={{
-              padding: '6px 12px',
-              fontSize: '12px',
-              backgroundColor: isBgmPlaying ? '#d97706' : '#374151',
-              color: '#ffffff',
-              border: '1px solid #4b5563',
-              borderRadius: '8px',
-              cursor: isMuted ? 'not-allowed' : 'pointer',
-              fontWeight: 'bold',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '4px'
-            }}
-            title={isBgmPlaying ? 'BGMを停止' : 'BGMを再生'}
-          >
-            <span>{isBgmPlaying ? '⏸' : '🎵'}</span>
-            <span>{isBgmPlaying ? 'BGM 演奏中' : 'BGM 再生'}</span>
-          </button>
+        {/* メニューボタン（PC用） */}
+        <div style={{ position: 'relative' }}>
+            <button
+              id="pc-menu-btn"
+              onClick={() => { soundManager.playClick(); setIsMenuOpen(v => !v) }}
+              style={{
+                padding: '8px 16px',
+                fontSize: '14px',
+                backgroundColor: isMenuOpen ? '#4b5563' : '#374151',
+                color: '#ffffff',
+                border: '1px solid #4b5563',
+                borderRadius: '10px',
+                cursor: 'pointer',
+                fontWeight: 'bold',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '6px',
+                boxShadow: isMenuOpen ? '0 0 12px rgba(255,255,255,0.1)' : 'none'
+              }}
+              title="メニューを開く"
+            >
+              <span style={{ fontSize: '16px' }}>☰</span>
+              <span>メニュー</span>
+            </button>
 
-          <button
-            onClick={handleToggleMute}
-            style={{
-              padding: '6px 12px',
-              fontSize: '12px',
-              backgroundColor: isMuted ? '#ef4444' : '#374151',
-              color: '#ffffff',
-              border: '1px solid #4b5563',
-              borderRadius: '8px',
-              cursor: 'pointer',
-              fontWeight: 'bold',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '4px'
-            }}
-            title={isMuted ? '音声を有効化' : '消音'}
-          >
-            <span>{isMuted ? '🔇' : '🔊'}</span>
-            <span>{isMuted ? '消音中' : 'SE ON'}</span>
-          </button>
+          {/* ドロップダウンメニュー */}
+          {isMenuOpen && (
+            <>
+              {/* オーバーレイ（外クリックで閉じる） */}
+              <div
+                style={{ position: 'fixed', inset: 0, zIndex: 999 }}
+                onClick={() => setIsMenuOpen(false)}
+              />
+              <div
+                id="pc-menu-dropdown"
+                style={{
+                  position: 'absolute',
+                  top: 'calc(100% + 8px)',
+                  right: 0,
+                  zIndex: 1000,
+                  backgroundColor: '#1f2937',
+                  border: '1px solid #4b5563',
+                  borderRadius: '12px',
+                  boxShadow: '0 8px 32px rgba(0,0,0,0.5)',
+                  minWidth: '200px',
+                  overflow: 'hidden',
+                  animation: 'menuDropDown 0.15s ease-out'
+                }}
+              >
+                {/* BGM トグル */}
+                <button
+                  onClick={() => { handleToggleBgm() }}
+                  disabled={isMuted}
+                  style={{
+                    width: '100%',
+                    padding: '12px 16px',
+                    fontSize: '13px',
+                    backgroundColor: 'transparent',
+                    color: isMuted ? '#6b7280' : '#ffffff',
+                    border: 'none',
+                    borderBottom: '1px solid #374151',
+                    cursor: isMuted ? 'not-allowed' : 'pointer',
+                    fontWeight: 'bold',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '10px',
+                    textAlign: 'left'
+                  }}
+                >
+                  <span>{isBgmPlaying ? '⏸' : '🎵'}</span>
+                  <span>{isBgmPlaying ? 'BGM 停止' : 'BGM 再生'}</span>
+                </button>
 
-          <button
-            onClick={() => { soundManager.playClick(); setIsHelpOpen(true) }}
-            style={{
-              padding: '6px 12px',
-              fontSize: '12px',
-              backgroundColor: '#2563eb',
-              color: '#ffffff',
-              border: 'none',
-              borderRadius: '8px',
-              cursor: 'pointer',
-              fontWeight: 'bold',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '4px'
-            }}
-          >
-            <span>❓</span>
-            <span>ルール</span>
-          </button>
+                {/* SE ミュートトグル */}
+                <button
+                  onClick={() => { handleToggleMute() }}
+                  style={{
+                    width: '100%',
+                    padding: '12px 16px',
+                    fontSize: '13px',
+                    backgroundColor: 'transparent',
+                    color: '#ffffff',
+                    border: 'none',
+                    borderBottom: '1px solid #374151',
+                    cursor: 'pointer',
+                    fontWeight: 'bold',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '10px',
+                    textAlign: 'left'
+                  }}
+                >
+                  <span>{isMuted ? '🔇' : '🔊'}</span>
+                  <span>{isMuted ? '消音中（タップで解除）' : 'SE ON（タップで消音）'}</span>
+                </button>
 
-          <button
-            onClick={() => { soundManager.playClick(); setIsSettingsOpen(true) }}
-            style={{
-              padding: '6px 12px',
-              fontSize: '12px',
-              backgroundColor: '#374151',
-              color: '#ffffff',
-              border: '1px solid #4b5563',
-              borderRadius: '8px',
-              cursor: 'pointer',
-              fontWeight: 'bold',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '4px'
-            }}
-          >
-            <span>⚙️</span>
-            <span>設定</span>
-          </button>
+                {/* ルール */}
+                <button
+                  onClick={() => { soundManager.playClick(); setIsMenuOpen(false); setIsHelpOpen(true) }}
+                  style={{
+                    width: '100%',
+                    padding: '12px 16px',
+                    fontSize: '13px',
+                    backgroundColor: 'transparent',
+                    color: '#93c5fd',
+                    border: 'none',
+                    borderBottom: '1px solid #374151',
+                    cursor: 'pointer',
+                    fontWeight: 'bold',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '10px',
+                    textAlign: 'left'
+                  }}
+                >
+                  <span>❓</span>
+                  <span>ルール説明</span>
+                </button>
+
+                {/* 設定 */}
+                <button
+                  onClick={() => { soundManager.playClick(); setIsMenuOpen(false); setIsSettingsOpen(true) }}
+                  style={{
+                    width: '100%',
+                    padding: '12px 16px',
+                    fontSize: '13px',
+                    backgroundColor: 'transparent',
+                    color: '#ffffff',
+                    border: 'none',
+                    borderBottom: '1px solid #374151',
+                    cursor: 'pointer',
+                    fontWeight: 'bold',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '10px',
+                    textAlign: 'left'
+                  }}
+                >
+                  <span>⚙️</span>
+                  <span>各種設定</span>
+                </button>
+
+                {/* リスタート */}
+                <button
+                  onClick={() => { setIsMenuOpen(false); handleRestart() }}
+                  disabled={isCpuThinking}
+                  style={{
+                    width: '100%',
+                    padding: '12px 16px',
+                    fontSize: '13px',
+                    backgroundColor: 'transparent',
+                    color: isCpuThinking ? '#6b7280' : '#fca5a5',
+                    border: 'none',
+                    borderBottom: '1px solid #374151',
+                    cursor: isCpuThinking ? 'not-allowed' : 'pointer',
+                    fontWeight: 'bold',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '10px',
+                    textAlign: 'left',
+                    opacity: isCpuThinking ? 0.5 : 1
+                  }}
+                >
+                  <span>🔄</span>
+                  <span>ゲームをリスタート</span>
+                </button>
+
+                {/* タイトルに戻る */}
+                <button
+                  onClick={() => { setIsMenuOpen(false); handleGoToTitle() }}
+                  style={{
+                    width: '100%',
+                    padding: '12px 16px',
+                    fontSize: '13px',
+                    backgroundColor: 'transparent',
+                    color: '#f87171',
+                    border: 'none',
+                    cursor: 'pointer',
+                    fontWeight: 'bold',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '10px',
+                    textAlign: 'left'
+                  }}
+                >
+                  <span>🏠</span>
+                  <span>タイトルに戻る</span>
+                </button>
+              </div>
+            </>
+          )}
         </div>
       </header>
 
@@ -596,16 +1092,19 @@ export default function App() {
             validPlacements={validPlacements}
             placedCards={placedCards}
             selectedCardId={selectedCardId}
+            selectedPlacement={selectedPlacement}
             animatingRotateCardId={animatingRotateCardId}
-            onCellClick={handlePlaceCard}
+            onCellClick={handleCellClick}
             onSelectCard={handleSelectCard}
             showStoneText={showStoneText}
+            isCpuTurn={isPlayerDisabled}
+            lastAction={showLastActionHighlight ? gameState.lastAction : null}
           />
         </div>
 
         {/* 操作・状態（サイドバー） */}
         <div className="sidebar-content">
-          {/* スマホ用上部グループ（ネクストカード表示 + スマホ用ルール・設定ボタン） */}
+          {/* スマホ用上部グループ（ネクストカード表示 + スマホ用メニューボタン） */}
           <div className="mobile-top-group">
             <NextCardsView
               nextCards={nextCards}
@@ -615,24 +1114,128 @@ export default function App() {
               showStoneText={showStoneText}
             />
 
-            {/* スマホ時のみ右上表示される設定・ヘルプボタン（上が設定、下がルール） */}
-            <div className="mobile-header-buttons">
+            {/* スマホ時のみ右上表示されるメニューボタン */}
+            <div className="mobile-header-buttons" style={{ position: 'relative' }}>
               <button
-                onClick={() => { soundManager.playClick(); setIsSettingsOpen(true) }}
-                className="mobile-header-btn mobile-header-btn-settings"
-                title="設定メニューを開く"
+                id="mobile-menu-btn"
+                onClick={() => { soundManager.playClick(); setIsMenuOpen(v => !v) }}
+                className="mobile-header-btn mobile-header-btn-menu"
+                title="メニューを開く"
               >
-                <span>⚙️</span>
-                <span>設定</span>
+                <span style={{ fontSize: '16px' }}>☰</span>
+                <span>メニュー</span>
               </button>
-              <button
-                onClick={() => { soundManager.playClick(); setIsHelpOpen(true) }}
-                className="mobile-header-btn mobile-header-btn-help"
-                title="ルール説明を表示"
-              >
-                <span>❓</span>
-                <span>ルール</span>
-              </button>
+
+              {/* モバイル ドロップダウンメニュー */}
+              {isMenuOpen && (
+                <>
+                  <div
+                    style={{ position: 'fixed', inset: 0, zIndex: 999 }}
+                    onClick={() => setIsMenuOpen(false)}
+                  />
+                  <div
+                    id="mobile-menu-dropdown"
+                    style={{
+                      position: 'absolute',
+                      top: 'calc(100% + 6px)',
+                      right: 0,
+                      zIndex: 1000,
+                      backgroundColor: 'rgba(17, 24, 39, 0.97)',
+                      border: '1px solid #4b5563',
+                      borderRadius: '12px',
+                      boxShadow: '0 8px 32px rgba(0,0,0,0.6)',
+                      minWidth: '180px',
+                      overflow: 'hidden',
+                      backdropFilter: 'blur(12px)',
+                      WebkitBackdropFilter: 'blur(12px)',
+                      animation: 'menuDropDown 0.15s ease-out'
+                    }}
+                  >
+                    {/* BGM */}
+                    <button
+                      onClick={() => { handleToggleBgm() }}
+                      disabled={isMuted}
+                      style={{
+                        width: '100%', padding: '11px 14px', fontSize: '12px',
+                        backgroundColor: 'transparent', color: isMuted ? '#6b7280' : '#ffffff',
+                        border: 'none', borderBottom: '1px solid #374151',
+                        cursor: isMuted ? 'not-allowed' : 'pointer', fontWeight: 'bold',
+                        display: 'flex', alignItems: 'center', gap: '8px'
+                      }}
+                    >
+                      <span>{isBgmPlaying ? '⏸' : '🎵'}</span>
+                      <span>{isBgmPlaying ? 'BGM 停止' : 'BGM 再生'}</span>
+                    </button>
+                    {/* SE */}
+                    <button
+                      onClick={() => { handleToggleMute() }}
+                      style={{
+                        width: '100%', padding: '11px 14px', fontSize: '12px',
+                        backgroundColor: 'transparent', color: '#ffffff',
+                        border: 'none', borderBottom: '1px solid #374151',
+                        cursor: 'pointer', fontWeight: 'bold',
+                        display: 'flex', alignItems: 'center', gap: '8px'
+                      }}
+                    >
+                      <span>{isMuted ? '🔇' : '🔊'}</span>
+                      <span>{isMuted ? '消音解除' : 'SE ON'}</span>
+                    </button>
+                    {/* ルール */}
+                    <button
+                      onClick={() => { soundManager.playClick(); setIsMenuOpen(false); setIsHelpOpen(true) }}
+                      style={{
+                        width: '100%', padding: '11px 14px', fontSize: '12px',
+                        backgroundColor: 'transparent', color: '#93c5fd',
+                        border: 'none', borderBottom: '1px solid #374151',
+                        cursor: 'pointer', fontWeight: 'bold',
+                        display: 'flex', alignItems: 'center', gap: '8px'
+                      }}
+                    >
+                      <span>❓</span><span>ルール</span>
+                    </button>
+                    {/* 設定 */}
+                    <button
+                      onClick={() => { soundManager.playClick(); setIsMenuOpen(false); setIsSettingsOpen(true) }}
+                      style={{
+                        width: '100%', padding: '11px 14px', fontSize: '12px',
+                        backgroundColor: 'transparent', color: '#ffffff',
+                        border: 'none', borderBottom: '1px solid #374151',
+                        cursor: 'pointer', fontWeight: 'bold',
+                        display: 'flex', alignItems: 'center', gap: '8px'
+                      }}
+                    >
+                      <span>⚙️</span><span>各種設定</span>
+                    </button>
+                    {/* リスタート */}
+                    <button
+                      onClick={() => { setIsMenuOpen(false); handleRestart() }}
+                      disabled={isCpuThinking}
+                      style={{
+                        width: '100%', padding: '11px 14px', fontSize: '12px',
+                        backgroundColor: 'transparent', color: isCpuThinking ? '#6b7280' : '#fca5a5',
+                        border: 'none', borderBottom: '1px solid #374151',
+                        cursor: isCpuThinking ? 'not-allowed' : 'pointer', fontWeight: 'bold',
+                        display: 'flex', alignItems: 'center', gap: '8px',
+                        opacity: isCpuThinking ? 0.5 : 1
+                      }}
+                    >
+                      <span>🔄</span><span>ゲームをリスタート</span>
+                    </button>
+                    {/* タイトルへ */}
+                    <button
+                      onClick={() => { setIsMenuOpen(false); handleGoToTitle() }}
+                      style={{
+                        width: '100%', padding: '11px 14px', fontSize: '12px',
+                        backgroundColor: 'transparent', color: '#f87171',
+                        border: 'none', cursor: 'pointer', fontWeight: 'bold',
+                        display: 'flex', alignItems: 'center', gap: '8px'
+                      }}
+                    >
+                      <span>🏠</span><span>タイトルへ戻る</span>
+                    </button>
+                  </div>
+                </>
+              )}
             </div>
           </div>
 
@@ -654,30 +1257,33 @@ export default function App() {
                 }}
               >
                 <h2 style={{ margin: '0 0 6px 0', color: '#4ade80', fontSize: '18px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
-                  🎉 プレイヤー{gameState.winner === 1 ? '１' : '２'} の勝利！
+                  🎉 {gameState.winner === 1 ? player1Name : player2Name} の勝利！
                 </h2>
                 <p style={{ margin: '0 0 12px 0', color: '#dcfce7', fontSize: '13px' }}>
                   【{colorLabels[gameState.winningColor || 'red']}】の色で{WIN_LENGTH}連が成立しました！
                 </p>
-                <div style={{ display: 'flex', gap: '8px', justifyContent: 'center' }}>
+                {/* 一手戻す ＆ リスタート（ゲームオーバー時） */}
+                <div style={{ display: 'flex', gap: '8px', justifyContent: 'center', flexWrap: 'wrap' }}>
+                  {SHOW_UNDO_BUTTON && (
+                    <button
+                      onClick={handleUndo}
+                      disabled={history.length === 0}
+                      style={{
+                        padding: '8px 14px',
+                        backgroundColor: history.length === 0 ? '#374151' : '#1e3a8a',
+                        color: history.length === 0 ? '#9ca3af' : '#93c5fd',
+                        border: 'none',
+                        borderRadius: '6px',
+                        fontWeight: 'bold',
+                        fontSize: '12px',
+                        cursor: history.length === 0 ? 'not-allowed' : 'pointer'
+                      }}
+                    >
+                      ↺ 一手戻す
+                    </button>
+                  )}
                   <button
-                    onClick={handleUndo}
-                    disabled={history.length === 0}
-                    style={{
-                      padding: '8px 14px',
-                      backgroundColor: history.length === 0 ? '#374151' : '#1e3a8a',
-                      color: history.length === 0 ? '#9ca3af' : '#93c5fd',
-                      border: 'none',
-                      borderRadius: '6px',
-                      fontWeight: 'bold',
-                      fontSize: '12px',
-                      cursor: history.length === 0 ? 'not-allowed' : 'pointer'
-                    }}
-                  >
-                    ↺ 一手戻す
-                  </button>
-                  <button
-                    onClick={handleReset}
+                    onClick={handleRestart}
                     style={{
                       padding: '8px 16px',
                       backgroundColor: '#16a34a',
@@ -690,9 +1296,34 @@ export default function App() {
                       boxShadow: '0 2px 8px rgba(22,163,74,0.4)'
                     }}
                   >
-                    もう一度遊ぶ（リスタート）
+                    リスタート
                   </button>
                 </div>
+              </div>
+            )}
+
+            {/* 一手戻す（ゲーム中 フェーズ枠の外に表示） */}
+            {gameState.phase !== 'gameover' && SHOW_UNDO_BUTTON && (
+              <div className="phase-outer-actions" style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
+                <button
+                  onClick={handleUndo}
+                  disabled={history.length === 0 || isCpuThinking}
+                  className="phase-outer-btn"
+                  style={{
+                    padding: '5px 10px',
+                    fontSize: '12px',
+                    backgroundColor: (history.length === 0 || isCpuThinking) ? '#374151' : '#1e3a8a',
+                    color: (history.length === 0 || isCpuThinking) ? '#6b7280' : '#93c5fd',
+                    border: `1px solid ${(history.length === 0 || isCpuThinking) ? '#4b5563' : '#2563eb'}`,
+                    borderRadius: '8px',
+                    cursor: (history.length === 0 || isCpuThinking) ? 'not-allowed' : 'pointer',
+                    fontWeight: 'bold',
+                    display: 'flex', alignItems: 'center', gap: '4px'
+                  }}
+                  title="1手前の状態に戻します"
+                >
+                  ↺ 一手戻す
+                </button>
               </div>
             )}
 
@@ -711,7 +1342,7 @@ export default function App() {
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px', flexWrap: 'nowrap' }}>
                   <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexShrink: 1, minWidth: 0, flexWrap: 'nowrap' }}>
                     <span style={{ fontSize: '14px', fontWeight: 'bold', color: '#ffffff', whiteSpace: 'nowrap' }}>
-                      プレイヤー{gameState.currentPlayer === 1 ? '１' : '２'}
+                      {currentPlayerName}
                     </span>
                     <span style={{ fontSize: '12px', fontWeight: 'bold', color: gameState.phase === 'place' ? '#60a5fa' : '#fbbf24', whiteSpace: 'nowrap' }}>
                       {gameState.isInitialRotation
@@ -722,43 +1353,8 @@ export default function App() {
                     </span>
                   </div>
 
-                  {/* 一手戻す ＆ リスタートボタン */}
-                  <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexShrink: 0 }}>
-                    <button
-                      onClick={handleUndo}
-                      disabled={history.length === 0}
-                      style={{
-                        padding: '4px 8px',
-                        fontSize: '11px',
-                        backgroundColor: history.length === 0 ? '#374151' : '#1e3a8a',
-                        color: history.length === 0 ? '#6b7280' : '#93c5fd',
-                        border: `1px solid ${history.length === 0 ? '#4b5563' : '#2563eb'}`,
-                        borderRadius: '6px',
-                        cursor: history.length === 0 ? 'not-allowed' : 'pointer',
-                        fontWeight: 'bold'
-                      }}
-                      title="1手前の状態に戻します"
-                    >
-                      ↺ 戻す
-                    </button>
-
-                    <button
-                      onClick={handleReset}
-                      style={{
-                        padding: '4px 8px',
-                        fontSize: '11px',
-                        backgroundColor: '#7f1d1d',
-                        color: '#fca5a5',
-                        border: '1px solid #991b1b',
-                        borderRadius: '6px',
-                        cursor: 'pointer',
-                        fontWeight: 'bold'
-                      }}
-                      title="最初からやり直します"
-                    >
-                      リセット
-                    </button>
-                  </div>
+                  {/* フェーズ枠内のアクション（なし - 枠外に移動済み） */}
+                  <div />
                 </div>
 
                 {/* 説明文 */}
@@ -766,33 +1362,65 @@ export default function App() {
                   {gameState.isInitialRotation ? (
                     <span>初期カードを回転するか、スキップして進んでください。</span>
                   ) : gameState.phase === 'place' ? (
-                    <span>配置可能マス（青破線）をタップしてカードを置きます。</span>
+                    <span>
+                      {confirmAction
+                        ? selectedPlacement
+                          ? '配置場所を選択中。「カードを設置する」ボタンで確定します。'
+                          : '配置可能マス（青破線）をタップして配置場所を選択してください。'
+                        : '配置可能マス（青破線）をタップしてカードを置きます。'}
+                    </span>
                   ) : (
                     <span>
-                      {confirmRotate
+                      {confirmAction
                         ? '盤面のカードをタップして回転するか、そのまま終了してください。'
                         : '盤面のカードをタップすると回転してターン終了します。'}
                     </span>
                   )}
                 </div>
 
+                {/* 配置フェーズの確定ボタン（確認表示ON時のみ） */}
+                {gameState.phase === 'place' && confirmAction && (
+                  <div style={{ marginTop: '8px', textAlign: 'right' }}>
+                    <button
+                      onClick={handleConfirmPlace}
+                      disabled={!selectedPlacement || !!activeFly || isPlayerDisabled}
+                      style={{
+                        padding: '6px 12px',
+                        fontSize: '12px',
+                        backgroundColor: isPlayerDisabled || !selectedPlacement ? '#374151' : '#16a34a',
+                        color: isPlayerDisabled || !selectedPlacement ? '#9ca3af' : '#ffffff',
+                        border: (isPlayerDisabled || !selectedPlacement) ? '1px solid #4b5563' : '2px solid #4ade80',
+                        borderRadius: '6px',
+                        fontWeight: 'bold',
+                        cursor: (!selectedPlacement || activeFly || isPlayerDisabled) ? 'not-allowed' : 'pointer',
+                        opacity: (!selectedPlacement || activeFly || isPlayerDisabled) ? 0.6 : 1,
+                        boxShadow: (!isPlayerDisabled && selectedPlacement)
+                          ? '0 0 10px rgba(74,222,128,0.6)'
+                          : '0 2px 4px rgba(0,0,0,0.2)'
+                      }}
+                    >
+                      {selectedPlacement ? 'カードを設置する ➔' : '設置マスを選択してください'}
+                    </button>
+                  </div>
+                )}
+
                 {/* 回転フェーズのボタン */}
                 {gameState.phase === 'rotate' && (
                   <div style={{ marginTop: '8px', textAlign: 'right' }}>
                     <button
                       onClick={handleConfirmRotate}
-                      disabled={!!animatingRotateCardId}
+                      disabled={!!animatingRotateCardId || isPlayerDisabled}
                       style={{
                         padding: '6px 12px',
                         fontSize: '12px',
-                        backgroundColor: selectedCardId ? '#16a34a' : '#d97706',
-                        color: '#ffffff',
-                        border: selectedCardId ? '2px solid #4ade80' : 'none',
+                        backgroundColor: isPlayerDisabled ? '#374151' : (selectedCardId ? '#16a34a' : '#d97706'),
+                        color: isPlayerDisabled ? '#6b7280' : '#ffffff',
+                        border: isPlayerDisabled ? '1px solid #4b5563' : (selectedCardId ? '2px solid #4ade80' : 'none'),
                         borderRadius: '6px',
                         fontWeight: 'bold',
-                        cursor: animatingRotateCardId ? 'wait' : 'pointer',
-                        opacity: animatingRotateCardId ? 0.7 : 1,
-                        boxShadow: selectedCardId
+                        cursor: (animatingRotateCardId || isPlayerDisabled) ? 'not-allowed' : 'pointer',
+                        opacity: (animatingRotateCardId || isPlayerDisabled) ? 0.6 : 1,
+                        boxShadow: (!isPlayerDisabled && selectedCardId)
                           ? '0 0 10px rgba(74,222,128,0.6)'
                           : '0 2px 4px rgba(0,0,0,0.2)'
                       }}
