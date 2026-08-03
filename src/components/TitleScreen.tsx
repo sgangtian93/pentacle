@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react'
 import { soundManager } from '../utils/audio'
 
 export type GameMode = 'local' | 'cpu'
-export type CpuDifficulty = 'level1' | 'level2' | 'level3' | 'level4' | 'level5'
+export type CpuDifficulty = 'level1' | 'level2' | 'level3' | 'level4' | 'level5' | 'level6'
 export type TurnOrder = 'first' | 'second' | 'random'
 
 type Props = {
@@ -91,10 +91,20 @@ export const TitleScreen: React.FC<Props> = ({ onStart }) => {
       label: 'レベル５',
       sublabel: 'Master',
       emoji: '🟣',
-      desc: '100%即勝ち / 数手先を読む最強AI！',
+      desc: '100%即勝ち / 自滅手を完全排除！',
       color: '#9333ea',
       glow: 'rgba(147,51,234,0.5)',
       border: '#c084fc'
+    },
+    {
+      id: 'level6' as CpuDifficulty,
+      label: 'レベル６',
+      sublabel: 'God',
+      emoji: '👑',
+      desc: '100%即勝ち / 必勝王手 ＆ 2手先読みAI！',
+      color: '#e11d48',
+      glow: 'rgba(225,29,72,0.5)',
+      border: '#fb7185'
     }
   ]
 

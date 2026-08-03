@@ -4,7 +4,7 @@
 import { Board, Card, CardData, Color, Player, WIDTH, HEIGHT, WIN_LENGTH } from './types'
 import { getValidPlacementCells, checkWinAfterUpdate, getUpdatedCellsForCard } from './logic'
 
-export type CpuDifficulty = 'level1' | 'level2' | 'level3' | 'level4' | 'level5'
+export type CpuDifficulty = 'level1' | 'level2' | 'level3' | 'level4' | 'level5' | 'level6'
 
 /** 配置フェーズにおける CPU の選択結果 */
 export type CpuPlaceDecision = {
@@ -84,8 +84,14 @@ function getMaxChainCount(board: Board): number {
   return maxCount
 }
 
-/** 相手が次の手番で既存カード回転等により1手で即勝利できるか判定（アーリーリターン付き） */
-function canOpponentWinNextTurn(board: Board, placedCards: Card[]): boolean {
+/** 相手が次の手番で「配置＋回転」の1手により即勝利できるか判定 */
+function canOpponentWinNextTurn(board: Board, placedCards: Card[], opponentCardData?: CardData): boolean {
+  if (opponentCardData) {
+    const wins = findWinningCombinations(board, opponentCardData, placedCards)
+    if (wins.length > 0) return true
+  }
+
+  // 手札情報がない場合、または補助チェックとして既存カードの単体回転で勝てるか判定
   for (const card of placedCards) {
     const tempBoard = cloneBoard(board)
     tempBoard[card.y][card.x].stone = { color: card.bottomColor, cardId: card.id }
@@ -96,6 +102,58 @@ function canOpponentWinNextTurn(board: Board, placedCards: Card[]): boolean {
     }
   }
   return false
+}
+
+/**
+ * レベル6専用: 相手のどんな防衛手に対しても、次の自分の手番で100%勝利できる確定勝利手（両リーチ・王手）か判定
+ */
+function isForcedWinMove(
+  board: Board,
+  placedCards: Card[],
+  opponentNextCard: CardData,
+  cpuNextCard: CardData
+): boolean {
+  const oppValidCells = getValidPlacementCells(board)
+  if (oppValidCells.length === 0) return false
+
+  for (const cell of oppValidCells) {
+    const tempBoardAfterOppPlace = cloneBoard(board)
+    tempBoardAfterOppPlace[cell.y][cell.x].occupied = true
+    tempBoardAfterOppPlace[cell.y][cell.x].stone = { color: opponentNextCard.topColor, cardId: opponentNextCard.id }
+    tempBoardAfterOppPlace[cell.y + 1][cell.x].occupied = true
+    tempBoardAfterOppPlace[cell.y + 1][cell.x].stone = { color: opponentNextCard.bottomColor, cardId: opponentNextCard.id }
+
+    const oppPlacedCard: Card = { ...opponentNextCard, x: cell.x, y: cell.y, isRotated: false }
+    const rotateOptions: (string | null)[] = [null, 'NEW_CARD', ...placedCards.map(c => c.id)]
+
+    for (const rotOpt of rotateOptions) {
+      const tempBoardAfterOpp = cloneBoard(tempBoardAfterOppPlace)
+      let currentPlacedCards = [...placedCards, oppPlacedCard]
+
+      if (rotOpt === 'NEW_CARD') {
+        tempBoardAfterOpp[cell.y][cell.x].stone = { color: opponentNextCard.bottomColor, cardId: opponentNextCard.id }
+        tempBoardAfterOpp[cell.y + 1][cell.x].stone = { color: opponentNextCard.topColor, cardId: opponentNextCard.id }
+      } else if (rotOpt !== null) {
+        const card = placedCards.find(c => c.id === rotOpt)
+        if (card) {
+          tempBoardAfterOpp[card.y][card.x].stone = { color: card.bottomColor, cardId: card.id }
+          tempBoardAfterOpp[card.y + 1][card.x].stone = { color: card.topColor, cardId: card.id }
+        }
+      }
+
+      const oppWin = checkWinAfterUpdate(tempBoardAfterOpp, getUpdatedCellsForCard(oppPlacedCard))
+      if (oppWin.win) {
+        return false
+      }
+
+      const cpuWins = findWinningCombinations(tempBoardAfterOpp, cpuNextCard, currentPlacedCards)
+      if (cpuWins.length === 0) {
+        return false
+      }
+    }
+  }
+
+  return true
 }
 
 /**
@@ -111,10 +169,21 @@ function evaluateBoard(
   let score = 0
   const maxChain = getMaxChainCount(board)
 
+  // ネクストカードの色情報
+  const opponentNextCard = nextCards[1]
+  const cpuNextCard = nextCards[2]
+
   // 1. 自滅手ペナルティ判定
   // 盤面上に3連以上が存在する場合のみ、相手即勝ち反撃シミュレーションを実行
-  if (maxChain >= 3 && canOpponentWinNextTurn(board, placedCards)) {
-    score -= 150000
+  if (maxChain >= 3 && canOpponentWinNextTurn(board, placedCards, opponentNextCard)) {
+    score -= (difficulty === 'level5' || difficulty === 'level6') ? 1000000 : 150000
+  }
+
+  // 1.5 レベル6専用: 確定勝利手判定（相手がどう防ごうとしても、次の自分の手札で確定勝利できるか）
+  if (difficulty === 'level6' && cpuNextCard && opponentNextCard && maxChain >= 3) {
+    if (isForcedWinMove(board, placedCards, opponentNextCard, cpuNextCard)) {
+      score += 500000
+    }
   }
 
   const directions = [
@@ -124,9 +193,7 @@ function evaluateBoard(
     [1, -1]  // 斜め上
   ]
 
-  // ネクストカードの色情報
-  const opponentNextCard = nextCards[1]
-  const cpuNextCard = nextCards[2]
+
 
   for (let y = 0; y < HEIGHT; y++) {
     for (let x = 0; x < WIDTH; x++) {
@@ -172,7 +239,7 @@ function evaluateBoard(
               } else {
                 score += 5000
               }
-            } else if (difficulty === 'level5') {
+            } else if (difficulty === 'level5' || difficulty === 'level6') {
               if (opponentHasColor) {
                 score -= 50000
               } else if (cpuNextHasColor) {
@@ -309,7 +376,7 @@ export function pickCpuPlace(
   if (difficulty === 'level2') winChoiceChance = 0.2
   else if (difficulty === 'level3') winChoiceChance = 0.5
   else if (difficulty === 'level4') winChoiceChance = 0.8
-  else if (difficulty === 'level5') winChoiceChance = 1.0
+  else if (difficulty === 'level5' || difficulty === 'level6') winChoiceChance = 1.0
 
   if (winningCombinations.length > 0) {
     // 候補ごとに確率判定を実施
@@ -323,10 +390,121 @@ export function pickCpuPlace(
     }
   }
 
-  // 即勝ち手を選ばない、または即勝ち手が無い場合
+  // ─── レベル6 (God): 段階的優先順位スクリーニング構造 ───
+  if (difficulty === 'level6') {
+    // 【第1優先】 1手即勝ち選択 (100%確定選択)
+    if (winningCombinations.length > 0) {
+      const chosen = pickRandom(winningCombinations)
+      reservedComboRotateCardId = chosen.rotateCardId
+      isComboReserved = true
+      return { x: chosen.x, y: chosen.y }
+    }
+
+    // 全「配置＋回転」の手候補リストを生成
+    type MoveCandidate = {
+      x: number
+      y: number
+      rotateCardId: string | null
+      tempBoard: Board
+      currentPlacedCards: Card[]
+    }
+
+    const allMoves: MoveCandidate[] = []
+    const rotateOptions: (string | null)[] = [null, 'NEW_CARD', ...placedCards.map(c => c.id)]
+
+    for (const cell of validCells) {
+      const tempBoardAfterPlace = cloneBoard(board)
+      tempBoardAfterPlace[cell.y][cell.x].occupied = true
+      tempBoardAfterPlace[cell.y][cell.x].stone = { color: cardData.topColor, cardId: cardData.id }
+      tempBoardAfterPlace[cell.y + 1][cell.x].occupied = true
+      tempBoardAfterPlace[cell.y + 1][cell.x].stone = { color: cardData.bottomColor, cardId: cardData.id }
+
+      const newPlacedCard: Card = { ...cardData, x: cell.x, y: cell.y, isRotated: false }
+
+      for (const rotOpt of rotateOptions) {
+        const tempBoard = cloneBoard(tempBoardAfterPlace)
+        let currentPlacedCards = [...placedCards, newPlacedCard]
+
+        if (rotOpt === 'NEW_CARD') {
+          tempBoard[cell.y][cell.x].stone = { color: cardData.bottomColor, cardId: cardData.id }
+          tempBoard[cell.y + 1][cell.x].stone = { color: cardData.topColor, cardId: cardData.id }
+          currentPlacedCards = [...placedCards, { ...newPlacedCard, isRotated: true, topColor: cardData.bottomColor, bottomColor: cardData.topColor }]
+        } else if (rotOpt !== null) {
+          const card = placedCards.find(c => c.id === rotOpt)
+          if (card) {
+            tempBoard[card.y][card.x].stone = { color: card.bottomColor, cardId: card.id }
+            tempBoard[card.y + 1][card.x].stone = { color: card.topColor, cardId: card.id }
+            currentPlacedCards = [...placedCards.map(c => c.id === rotOpt ? { ...c, isRotated: !c.isRotated, topColor: c.bottomColor, bottomColor: c.topColor } : c), newPlacedCard]
+          }
+        }
+
+        allMoves.push({
+          x: cell.x,
+          y: cell.y,
+          rotateCardId: rotOpt,
+          tempBoard,
+          currentPlacedCards
+        })
+      }
+    }
+
+    const opponentNextCard = nextCards[1]
+    const cpuNextCard = nextCards[2]
+
+    // 【第2優先】 自滅手 (相手即勝ち) の100%完全排除
+    let safeMoves = allMoves.filter(move => {
+      const maxChain = getMaxChainCount(move.tempBoard)
+      if (maxChain >= 3 && canOpponentWinNextTurn(move.tempBoard, move.currentPlacedCards, opponentNextCard)) {
+        return false // 自滅手を完全除外
+      }
+      return true
+    })
+
+    // 全候補が自滅手になってしまう絶望的盤面の場合のみフォールバック
+    if (safeMoves.length === 0) {
+      safeMoves = allMoves
+    }
+
+    // 【第3優先】 防衛不能な確定勝利手 (Forced Win / ダブルリーチ) 探索
+    let forcedWinMoves: MoveCandidate[] = []
+    if (opponentNextCard && cpuNextCard) {
+      forcedWinMoves = safeMoves.filter(move => {
+        const maxChain = getMaxChainCount(move.tempBoard)
+        if (maxChain >= 3) {
+          return isForcedWinMove(move.tempBoard, move.currentPlacedCards, opponentNextCard, cpuNextCard)
+        }
+        return false
+      })
+    }
+
+    // 確定勝利手があれば確定勝利手に絞り込み、無ければ safeMoves を対象にする
+    const candidateMoves = forcedWinMoves.length > 0 ? forcedWinMoves : safeMoves
+
+    // 【第4優先】 盤面評価関数による比較＆最良手選定 (複数同点時適用)
+    let bestScore = -Infinity
+    let bestCandidates: MoveCandidate[] = []
+
+    for (const move of candidateMoves) {
+      const score = evaluateBoard(move.tempBoard, difficulty, nextCards, move.currentPlacedCards)
+      if (score > bestScore) {
+        bestScore = score
+        bestCandidates = [move]
+      } else if (score === bestScore) {
+        bestCandidates.push(move)
+      }
+    }
+
+    if (bestCandidates.length > 0) {
+      const chosen = pickRandom(bestCandidates)
+      reservedComboRotateCardId = chosen.rotateCardId
+      isComboReserved = true
+      return { x: chosen.x, y: chosen.y }
+    }
+  }
+
+  // 即勝ち手を選ばない、または即勝ち手が無い場合 (レベル2)
   if (difficulty === 'level2') {
     const chosen = pickRandom(validCells)
-    // レベル2の通常回転（50%の確率でランダムなカードを回転）を配置フェーズでセット予約（二重判定の防止）
     if (placedCards.length > 0 && Math.random() < 0.5) {
       reservedComboRotateCardId = pickRandom(placedCards).id
     } else {
