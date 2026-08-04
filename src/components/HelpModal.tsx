@@ -36,7 +36,7 @@ export const HelpModal: React.FC<Props> = ({ isOpen, onClose }) => {
     setIsDragging(true)
     dragStartRef.current = { x: e.clientX, y: e.clientY }
     initialPosRef.current = { ...position }
-    
+
     // ポインターキャプチャ
     if (e.currentTarget instanceof HTMLElement) {
       e.currentTarget.setPointerCapture(e.pointerId)
@@ -72,8 +72,9 @@ export const HelpModal: React.FC<Props> = ({ isOpen, onClose }) => {
         left: 0,
         right: 0,
         bottom: 0,
-        backgroundColor: 'rgba(0, 0, 0, 0.5)',
-        backdropFilter: 'blur(4px)',
+        backgroundColor: 'rgba(0, 0, 0, 0.65)',
+        backdropFilter: 'blur(6px)',
+        WebkitBackdropFilter: 'blur(6px)',
         zIndex: 1000,
         display: 'flex',
         alignItems: 'center',
@@ -91,9 +92,9 @@ export const HelpModal: React.FC<Props> = ({ isOpen, onClose }) => {
           backgroundColor: '#1f2937',
           color: '#f9fafb',
           borderRadius: '16px',
-          border: '1px solid #374151',
-          boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.7)',
-          maxWidth: '560px',
+          border: '1px solid #4b5563',
+          boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.85)',
+          maxWidth: '580px',
           width: '100%',
           maxHeight: '85vh',
           overflowY: 'auto',
@@ -125,7 +126,7 @@ export const HelpModal: React.FC<Props> = ({ isOpen, onClose }) => {
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <h2 style={{ margin: 0, fontSize: '20px', display: 'flex', alignItems: 'center', gap: '8px', color: '#60a5fa', fontWeight: 'bold' }}>
-              <span>📜</span> ルール＆遊び方ガイド
+              <span>📜</span> ルール ＆ 操作ガイド
             </h2>
           </div>
           <button
@@ -150,93 +151,129 @@ export const HelpModal: React.FC<Props> = ({ isOpen, onClose }) => {
         <div style={{ fontSize: '13px', lineHeight: '1.65', display: 'flex', flexDirection: 'column', gap: '18px' }}>
 
           {/* 1. 概要・勝利条件 */}
-          <section style={{ backgroundColor: '#111827', padding: '14px 16px', borderRadius: '10px', border: '1px solid #374151' }}>
+          <section style={{ backgroundColor: '#111827', padding: '14px 16px', borderRadius: '12px', border: '1px solid #374151' }}>
             <h3 style={{ margin: '0 0 8px 0', fontSize: '15px', color: '#f59e0b', display: 'flex', alignItems: 'center', gap: '8px' }}>
-              🏆 勝利条件
+              🏆 基本ルール ＆ 勝利条件
             </h3>
-            <p style={{ margin: 0, color: '#e5e7eb' }}>
-              盤面上の空きマスにカードを置いていき、自分の手番中に<strong style={{ color: '#60a5fa' }}>同じ色（赤・青・黄）の石を縦・横・斜めのいずれかに5つ以上連続</strong>して並べたプレイヤーの勝利となります！
+            <p style={{ margin: '0 0 10px 0', color: '#e5e7eb' }}>
+              11×14マスの盤面にカードを交互に配置し、自分の手番中に<strong style={{ color: '#60a5fa' }}>同じ色（赤・青・黄）の石を縦・横・斜めのいずれかに5つ以上連続</strong>して並べたプレイヤーが勝利となります！
             </p>
-            <div style={{ display: 'flex', gap: '10px', marginTop: '10px', justifyContent: 'center' }}>
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: '#1f2937', border: '1px solid #374151', padding: '4px 10px', borderRadius: '14px', fontSize: '12px', fontWeight: 500 }}>
+
+            {/* 各色の5連バッジ */}
+            <div style={{ display: 'flex', gap: '8px', justifyContent: 'center', flexWrap: 'wrap', marginBottom: '12px' }}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: '#1f2937', border: '1px solid #374151', padding: '4px 10px', borderRadius: '14px', fontSize: '11px', fontWeight: 600, color: '#fca5a5' }}>
                 <span style={{ width: '10px', height: '10px', borderRadius: '50%', backgroundColor: '#ef4444', display: 'inline-block', boxShadow: '0 0 6px #ef4444' }}></span> 赤 5連
               </span>
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: '#1f2937', border: '1px solid #374151', padding: '4px 10px', borderRadius: '14px', fontSize: '12px', fontWeight: 500 }}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: '#1f2937', border: '1px solid #374151', padding: '4px 10px', borderRadius: '14px', fontSize: '11px', fontWeight: 600, color: '#93c5fd' }}>
                 <span style={{ width: '10px', height: '10px', borderRadius: '50%', backgroundColor: '#3b82f6', display: 'inline-block', boxShadow: '0 0 6px #3b82f6' }}></span> 青 5連
               </span>
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: '#1f2937', border: '1px solid #374151', padding: '4px 10px', borderRadius: '14px', fontSize: '12px', fontWeight: 500 }}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: '#1f2937', border: '1px solid #374151', padding: '4px 10px', borderRadius: '14px', fontSize: '11px', fontWeight: 600, color: '#fef08a' }}>
                 <span style={{ width: '10px', height: '10px', borderRadius: '50%', backgroundColor: '#eab308', display: 'inline-block', boxShadow: '0 0 6px #eab308' }}></span> 黄 5連
+              </span>
+            </div>
+
+            {/* 引き分け条件 */}
+            <div style={{ backgroundColor: '#1f2937', padding: '10px 12px', borderRadius: '8px', border: '1px solid #374151', fontSize: '12px' }}>
+              <strong style={{ color: '#f3f4f6' }}>🤝 引き分け条件:</strong>
+              <span style={{ color: '#9ca3af', marginLeft: '6px' }}>
+                盤上にカードを配置できる有効な空きマスが完全になくなった場合、引き分けとなります。
               </span>
             </div>
           </section>
 
-          {/* 2. カードの構造とネクスト */}
-          <section style={{ backgroundColor: '#111827', padding: '14px 16px', borderRadius: '10px', border: '1px solid #374151' }}>
+          {/* 2. 毎ターンの進め方 */}
+          <section style={{ backgroundColor: '#111827', padding: '14px 16px', borderRadius: '12px', border: '1px solid #374151' }}>
+            <h3 style={{ margin: '0 0 8px 0', fontSize: '15px', color: '#10b981', display: 'flex', alignItems: 'center', gap: '8px' }}>
+              🔄 毎ターンの詳細な流れ
+            </h3>
+            <ol style={{ margin: 0, paddingLeft: '20px', display: 'flex', flexDirection: 'column', gap: '10px', color: '#d1d5db' }}>
+              <li>
+                <strong style={{ color: '#60a5fa' }}>【1】カードの配置フェーズ</strong><br />
+                ネクスト1（NEXT 1）に表示されているカードを、盤面上にある<strong style={{ color: '#93c5fd' }}>「配置可能マス」（水色ガイド枠＋）</strong>をタップして配置します。<br />
+                <span style={{ color: '#9ca3af', fontSize: '11px' }}>
+                  ※確認設定がONの場合、配置場所を選択後に画面下の「カードを設置する ➔」ボタンを押して確定します。<br />
+                  ※配置条件: 既に置いてあるカードに1マス以上隣接し、縦2マス分の空きがある領域。
+                </span>
+              </li>
+              <li>
+                <strong style={{ color: '#60a5fa' }}>【2】既存カードの回転フェーズ（任意）</strong><br />
+                カード配置後、盤面上に設置されている全カードの中から1枚を選んで<strong style={{ color: '#f59e0b' }}>180度回転（上下の石の色を反転）</strong>させることができます。（1ターン1回まで）<br />
+                <span style={{ color: '#9ca3af', fontSize: '11px' }}>
+                  ※回転しない場合は「回転せずにターン終了 ➔」ボタンを押してスキップできます。
+                </span>
+              </li>
+              <li>
+                <strong style={{ color: '#60a5fa' }}>【3】勝敗判定</strong><br />
+                カード配置直後、および回転実行直後の両方のタイミングで勝敗判定（5連チェック）が行われます。
+              </li>
+            </ol>
+          </section>
+
+          {/* 3. カードの種類と出現確率 */}
+          <section style={{ backgroundColor: '#111827', padding: '14px 16px', borderRadius: '12px', border: '1px solid #374151' }}>
             <h3 style={{ margin: '0 0 8px 0', fontSize: '15px', color: '#38bdf8', display: 'flex', alignItems: 'center', gap: '8px' }}>
-              🎴 カードの種類と出現確率
+              🎴 カード構造 ＆ 出現確率
             </h3>
             <ul style={{ margin: 0, paddingLeft: '20px', display: 'flex', flexDirection: 'column', gap: '8px', color: '#d1d5db' }}>
               <li>
-                <strong>カードの構造 (全9種類):</strong> 1枚のカードは縦2マス（上石・下石）を占め、赤・青・黄の組み合わせによる全9種類が存在します。
+                <strong>カード構造 (全9種類):</strong> 1枚のカードは縦2マス（上石・下石）で構成され、赤・青・黄の組み合わせによる全9種類が存在します。
               </li>
               <li>
-                <strong>共有ネクストキュー:</strong> 両プレイヤーは共通のキューからカードを使用します。常に先頭から3枚目までのカード（NEXT 1〜3）が表示されます。
+                <strong>共有ネクストキュー:</strong> 両プレイヤーで共通のキューからカードが給付されます。先頭（NEXT 1）が自分の手番で使用するカードです。
               </li>
               <li>
-                <strong>具体のカード出現確率:</strong>
+                <strong>出現確率:</strong>
                 <div style={{ marginTop: '6px', backgroundColor: '#1f2937', padding: '10px 12px', borderRadius: '8px', border: '1px solid #374151', fontSize: '12px' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
                     <span style={{ color: '#60a5fa', fontWeight: 'bold' }}>🔀 異色カード (6種類)</span>
                     <span style={{ color: '#93c5fd', fontWeight: 'bold' }}>各 13.3% （計 80%）</span>
                   </div>
                   <div style={{ color: '#9ca3af', fontSize: '11px', marginBottom: '8px' }}>
-                    組み合わせ: 赤/青, 赤/黄, 青/赤, 青/黄, 黄/赤, 黄/青（抽選重み: 2）
+                    赤/青, 赤/黄, 青/赤, 青/黄, 黄/赤, 黄/青
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
                     <span style={{ color: '#f59e0b', fontWeight: 'bold' }}>🎯 同色カード (3種類)</span>
                     <span style={{ color: '#fcd34d', fontWeight: 'bold' }}>各 6.7% （計 20%）</span>
                   </div>
                   <div style={{ color: '#9ca3af', fontSize: '11px' }}>
-                    組み合わせ: 赤/赤, 青/青, 黄/黄（抽選重み: 1）
+                    赤/赤, 青/青, 黄/黄
                   </div>
                 </div>
               </li>
             </ul>
           </section>
 
-          {/* 3. 毎ターンの詳細な流れ */}
-          <section style={{ backgroundColor: '#111827', padding: '14px 16px', borderRadius: '10px', border: '1px solid #374151' }}>
-            <h3 style={{ margin: '0 0 8px 0', fontSize: '15px', color: '#10b981', display: 'flex', alignItems: 'center', gap: '8px' }}>
-              🔄 毎ターンの進め方
+          {/* 4. 画面操作 ＆ 便利な設定・機能ガイド */}
+          <section style={{ backgroundColor: '#111827', padding: '14px 16px', borderRadius: '12px', border: '1px solid #374151' }}>
+            <h3 style={{ margin: '0 0 10px 0', fontSize: '15px', color: '#c084fc', display: 'flex', alignItems: 'center', gap: '8px' }}>
+              🎮 画面操作 ＆ 便利な設定ガイド
             </h3>
-            <ol style={{ margin: 0, paddingLeft: '20px', display: 'flex', flexDirection: 'column', gap: '8px', color: '#d1d5db' }}>
-              <li>
-                <strong style={{ color: '#60a5fa' }}>【1】カードの配置</strong><br />
-                共有ネクスト先頭（NEXT 1）のカードを、配置条件を満たすマス（<span style={{ color: '#60a5fa' }}>青枠＋</span>）をタップして配置します。<br />
-                <span style={{ color: '#9ca3af', fontSize: '11px' }}>※配置条件: 既存のカードに隣接し、縦2マス分の空き領域がある場所。</span>
-              </li>
-              <li>
-                <strong style={{ color: '#60a5fa' }}>【2】既存カードの回転（任意）</strong><br />
-                カード配置後、盤面上にある既存カードから1枚を選んで<strong style={{ color: '#f59e0b' }}>180度回転（上下の色を反転）</strong>できます。（1ターン1回まで）<br />
-                <span style={{ color: '#9ca3af', fontSize: '11px' }}>※回転しない場合は「回転せずにターン終了」を押してパスできます。</span>
-              </li>
-              <li>
-                <strong style={{ color: '#60a5fa' }}>【3】勝敗判定</strong><br />
-                カード配置時、および回転直後の両方で勝利条件（5連）がチェックされます。どちらかで5連が揃えばその場で勝利となります！
-              </li>
-            </ol>
-          </section>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', color: '#d1d5db' }}>
+              <div>
+                <strong style={{ color: '#f3f4f6' }}>🗺️ 盤面の表示・移動・ズーム</strong>
+                <ul style={{ margin: '4px 0 0 0', paddingLeft: '20px', fontSize: '12px', color: '#9ca3af' }}>
+                  <li><strong>移動:</strong> 盤面上をドラッグ（または指でスワイプ）して見たいエリアへ自由移動。</li>
+                  <li><strong>ズーム:</strong> 右下の `＋` `ー` ボタン、スマホのピンチイン/ピンチアウト、または Ctrl＋マウスホイールで拡大縮小できます。</li>
+                </ul>
+              </div>
 
-          {/* 4. 操作のヒント */}
-          <section style={{ backgroundColor: '#111827', padding: '14px 16px', borderRadius: '10px', border: '1px solid #374151' }}>
-            <h3 style={{ margin: '0 0 8px 0', fontSize: '15px', color: '#c084fc', display: 'flex', alignItems: 'center', gap: '8px' }}>
-              💡 操作のヒント
-            </h3>
-            <ul style={{ margin: 0, paddingLeft: '20px', display: 'flex', flexDirection: 'column', gap: '6px', color: '#d1d5db' }}>
-              <li><strong>盤面移動:</strong> ドラッグ/スワイプで自由に見たい場所に移動できます。</li>
-              <li><strong>盤面ズーム:</strong> 🔍ボタン・ピンチイン/アウト・Ctrl+ホイールで拡大縮小できます。</li>
-              <li><strong>一手戻す:</strong> 操作を間違えた場合は「↺ 一手戻す」ボタンでやり直せます。</li>
-            </ul>
+              <div>
+                <strong style={{ color: '#f3f4f6' }}>⚙️ 各種設定（右上メニュー ➔ 各種設定）</strong>
+                <ul style={{ margin: '4px 0 0 0', paddingLeft: '20px', fontSize: '12px', color: '#9ca3af' }}>
+                  <li><strong>設置/回転確認表示:</strong> タップ誤操作を予防する確認ボタン表示の切り替え。</li>
+                  <li><strong>直前アクションハイライト:</strong> 直前に相手が設置・回転したカードを強調ハイライト表示。</li>
+                  <li><strong>石のテキスト表示 (Ｒ/Ｇ/Ｂ):</strong> 色識別を補助する文字表示の切り替え。</li>
+                </ul>
+              </div>
+
+              <div>
+                <strong style={{ color: '#f3f4f6' }}>🔄 その他の機能</strong>
+                <ul style={{ margin: '4px 0 0 0', paddingLeft: '20px', fontSize: '12px', color: '#9ca3af' }}>
+                  <li><strong>ゲームをリスタート:</strong> いつでも盤面を初期化して対戦を再スタートできます。</li>
+                  <li><strong>タイトルへ戻る:</strong> モード選択やCPU難易度変更（レベル1〜6）へ戻ります。</li>
+                </ul>
+              </div>
+            </div>
           </section>
 
         </div>

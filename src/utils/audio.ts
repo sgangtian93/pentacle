@@ -545,6 +545,32 @@ class SoundManager {
     })
   }
 
+  /**
+   * 引き分け効果音
+   */
+  public playDraw() {
+    const gain = this.createSeGain()
+    if (!gain || !this.ctx) return
+    const now = this.ctx.currentTime
+
+    const notes = [440, 392, 349.23, 293.66]
+    notes.forEach((freq, idx) => {
+      const osc = this.ctx!.createOscillator()
+      osc.type = this.currentPreset === 'retro' ? 'square' : 'triangle'
+      osc.frequency.setValueAtTime(freq, now + idx * 0.09)
+
+      const subGain = this.ctx!.createGain()
+      subGain.gain.setValueAtTime(this.seVolume * 0.6, now + idx * 0.09)
+      subGain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.09 + 0.16)
+
+      osc.connect(subGain)
+      subGain.connect(gain)
+
+      osc.start(now + idx * 0.09)
+      osc.stop(now + idx * 0.09 + 0.16)
+    })
+  }
+
   // ===== BGM システム (テーマ別コード進行＆サウンドスタイル) =====
 
   /**

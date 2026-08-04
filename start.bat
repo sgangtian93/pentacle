@@ -2,7 +2,7 @@
 cd /d "%~dp0"
 
 if not exist package.json (
-    for /f "delims=" %%I in ('powershell -NoProfile -Command "Get-ChildItem -Path 'C:\Users\os-27\Game' -Recurse -Filter 'package.json' -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty DirectoryName"') do (
+    for /f "delims=" %%I in ('powershell -NoProfile -Command "Get-ChildItem -Path '.' -Recurse -Filter 'package.json' -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty DirectoryName"') do (
         if exist "%%I\package.json" cd /d "%%I"
     )
 )

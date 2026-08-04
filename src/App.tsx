@@ -12,6 +12,7 @@ import {
   setupInitialGame,
   placeCard,
   checkWinAfterUpdate,
+  checkDraw,
   getUpdatedCellsForCard,
   getValidPlacementCells,
   drawRandomCardData,
@@ -379,6 +380,26 @@ export default function App() {
     updatePlacedCardId(null)
     updateRotatedCardId(null)
 
+    const isDraw = checkDraw(updatedBoard)
+    if (isDraw) {
+      soundManager.playDraw()
+      setGame({
+        ...game,
+        board: updatedBoard,
+        placedCards: updatedPlaced,
+        nextCards: newNextCards,
+        gameState: {
+          ...gameState,
+          phase: 'gameover',
+          winner: 'draw',
+          winningColor: null,
+          isDraw: true,
+          lastAction: lastActionInfo
+        }
+      })
+      return
+    }
+
     setGame({
       ...game,
       board: updatedBoard,
@@ -509,6 +530,27 @@ export default function App() {
         rotatedCardId: cardId
       }
 
+      const isDraw = checkDraw(newBoard)
+      if (isDraw) {
+        soundManager.playDraw()
+        setGame({
+          ...game,
+          board: newBoard,
+          placedCards: newPlacedCards,
+          nextCards: newNextCards,
+          gameState: {
+            ...gameState,
+            phase: 'gameover',
+            winner: 'draw',
+            winningColor: null,
+            isDraw: true,
+            isInitialRotation: false,
+            lastAction: lastActionInfo
+          }
+        })
+        return
+      }
+
       setGame({
         ...game,
         board: newBoard,
@@ -541,6 +583,25 @@ export default function App() {
       player: 1,
       placedCardId: initialCardRef.current.id,
       rotatedCardId: null
+    }
+
+    const isDraw = checkDraw(board)
+    if (isDraw) {
+      soundManager.playDraw()
+      setGame({
+        ...game,
+        nextCards: newNextCards,
+        gameState: {
+          ...gameState,
+          phase: 'gameover',
+          winner: 'draw',
+          winningColor: null,
+          isDraw: true,
+          isInitialRotation: false,
+          lastAction: lastActionInfo
+        }
+      })
+      return
     }
 
     setGame({
@@ -806,6 +867,23 @@ export default function App() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gameMode, gameState.currentPlayer, gameState.phase, activeFly, cpuPlayerSide])
 
+  // 盤面にカードを配置できるマスが無くなった場合の自動引き分け判定
+  useEffect(() => {
+    if (gameState.phase === 'place' && checkDraw(board)) {
+      soundManager.playDraw()
+      setGame(prev => ({
+        ...prev,
+        gameState: {
+          ...prev.gameState,
+          phase: 'gameover',
+          winner: 'draw',
+          winningColor: null,
+          isDraw: true
+        }
+      }))
+    }
+  }, [gameState.phase, board])
+
   // ミュート切り替え
   const handleToggleMute = () => {
     const muted = soundManager.toggleMute()
@@ -829,11 +907,12 @@ export default function App() {
 
   // 難易度日本語
   const difficultyLabel: Record<CpuDifficulty, string> = {
-    level1: 'レベル1 (完全ランダム)',
-    level2: 'レベル2 (初級)',
-    level3: 'レベル3 (中級)',
-    level4: 'レベル4 (上級)',
-    level5: 'レベル5 (最上級)'
+    level1: 'レベル1 Easy',
+    level2: 'レベル2 Casual',
+    level3: 'レベル3 Normal',
+    level4: 'レベル4 Hard',
+    level5: 'レベル5 Master',
+    level6: 'レベル6 God'
   }
 
   // CPU対戦時のプレイヤー名
@@ -865,7 +944,7 @@ export default function App() {
       )}
 
       {/* 勝利時の紙吹雪演出 */}
-      {gameState.phase === 'gameover' && <Confetti />}
+      {gameState.phase === 'gameover' && !gameState.isDraw && gameState.winner !== 'draw' && <Confetti />}
 
       {/* ターン交代時の通知バナー */}
       <TurnBanner
@@ -888,16 +967,34 @@ export default function App() {
       />
 
       {/* ヘッダー */}
-      <header className="game-header" style={{ marginBottom: '16px', borderBottom: '1px solid #374151', paddingBottom: '12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+      <header className="game-header" style={{ marginBottom: '16px', borderBottom: '1px solid #374151', paddingBottom: '12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
         <div>
-          <h1 style={{ margin: '0 0 4px 0', fontSize: '22px', color: '#f3f4f6', display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <span>⭐</span> PENTACLE III — ブラウザ対戦
-          </h1>
-          <p style={{ margin: 0, fontSize: '12px', color: '#9ca3af' }}>
-            {WIDTH} × {HEIGHT} 盤面 |
-            {gameMode === 'cpu'
-              ? ` CPU対戦モード（${difficultyLabel[cpuDifficulty]}）`
-              : ' 2人ローカル対戦モード'}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+            <h1 style={{ margin: 0, fontSize: '20px', color: '#f3f4f6', display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <span>⭐</span> PENTACLE III
+            </h1>
+            <span
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '4px',
+                padding: '3px 10px',
+                borderRadius: '12px',
+                fontSize: '12px',
+                fontWeight: 'bold',
+                backgroundColor: gameMode === 'cpu' ? 'rgba(59, 130, 246, 0.2)' : 'rgba(16, 185, 129, 0.2)',
+                border: `1px solid ${gameMode === 'cpu' ? '#3b82f6' : '#10b981'}`,
+                color: gameMode === 'cpu' ? '#93c5fd' : '#6ee7b7',
+                boxShadow: gameMode === 'cpu' ? '0 0 10px rgba(59, 130, 246, 0.25)' : '0 0 10px rgba(16, 185, 129, 0.25)'
+              }}
+            >
+              {gameMode === 'cpu'
+                ? `🤖 CPU対戦 (${difficultyLabel[cpuDifficulty]})`
+                : '👥 2人ローカル対戦'}
+            </span>
+          </div>
+          <p style={{ margin: '4px 0 0 0', fontSize: '11px', color: '#9ca3af' }}>
+            {WIDTH} × {HEIGHT} 盤面 ｜ 9種カード ｜ 5連勝利
           </p>
         </div>
 
@@ -1126,8 +1223,32 @@ export default function App() {
               showStoneText={showStoneText}
             />
 
-            {/* スマホ時のみ右上表示されるメニューボタン */}
-            <div className="mobile-header-buttons" style={{ position: 'relative' }}>
+            {/* スマホ時のみ右上表示される対戦モードバッジ ＆ メニューボタン */}
+            <div className="mobile-header-buttons" style={{ position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '6px' }}>
+              {/* メニューボタンの上に表示される対戦モードバッジ */}
+              <div
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '4px',
+                  padding: '4px 8px',
+                  borderRadius: '8px',
+                  fontSize: '11px',
+                  fontWeight: 'bold',
+                  backgroundColor: gameMode === 'cpu' ? 'rgba(17, 24, 39, 0.85)' : 'rgba(17, 24, 39, 0.85)',
+                  border: `1.5px solid ${gameMode === 'cpu' ? '#3b82f6' : '#10b981'}`,
+                  color: gameMode === 'cpu' ? '#93c5fd' : '#6ee7b7',
+                  boxShadow: gameMode === 'cpu' ? '0 0 10px rgba(59, 130, 246, 0.3)' : '0 0 10px rgba(16, 185, 129, 0.3)',
+                  whiteSpace: 'nowrap',
+                  backdropFilter: 'blur(8px)',
+                  WebkitBackdropFilter: 'blur(8px)'
+                }}
+              >
+                {gameMode === 'cpu'
+                  ? `🤖 ${difficultyLabel[cpuDifficulty]}`
+                  : '👥 2人対戦'}
+              </div>
+
               <button
                 id="mobile-menu-btn"
                 onClick={() => { soundManager.playClick(); setIsMenuOpen(v => !v) }}
@@ -1258,22 +1379,35 @@ export default function App() {
               <div
                 className="glass-panel"
                 style={{
-                  backgroundColor: 'rgba(20, 83, 45, 0.95)',
-                  border: '2px solid #22c55e',
+                  backgroundColor: (gameState.isDraw || gameState.winner === 'draw') ? 'rgba(31, 41, 55, 0.95)' : 'rgba(20, 83, 45, 0.95)',
+                  border: (gameState.isDraw || gameState.winner === 'draw') ? '2px solid #6b7280' : '2px solid #22c55e',
                   borderRadius: '12px',
                   padding: '14px',
                   textAlign: 'center',
                   color: '#ffffff',
                   pointerEvents: 'auto',
-                  boxShadow: '0 0 20px rgba(34,197,94,0.4)'
+                  boxShadow: (gameState.isDraw || gameState.winner === 'draw') ? '0 0 20px rgba(107,114,128,0.4)' : '0 0 20px rgba(34,197,94,0.4)'
                 }}
               >
-                <h2 style={{ margin: '0 0 6px 0', color: '#4ade80', fontSize: '18px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
-                  🎉 {gameState.winner === 1 ? player1Name : player2Name} の勝利！
-                </h2>
-                <p style={{ margin: '0 0 12px 0', color: '#dcfce7', fontSize: '13px' }}>
-                  【{colorLabels[gameState.winningColor || 'red']}】の色で{WIN_LENGTH}連が成立しました！
-                </p>
+                {(gameState.isDraw || gameState.winner === 'draw') ? (
+                  <>
+                    <h2 style={{ margin: '0 0 6px 0', color: '#9ca3af', fontSize: '18px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
+                      🤝 引き分け！
+                    </h2>
+                    <p style={{ margin: '0 0 12px 0', color: '#d1d5db', fontSize: '13px' }}>
+                      盤面にカードを配置できるマスがなくなりました。
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <h2 style={{ margin: '0 0 6px 0', color: '#4ade80', fontSize: '18px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
+                      🎉 {gameState.winner === 1 ? player1Name : player2Name} の勝利！
+                    </h2>
+                    <p style={{ margin: '0 0 12px 0', color: '#dcfce7', fontSize: '13px' }}>
+                      【{colorLabels[gameState.winningColor || 'red']}】の色で{WIN_LENGTH}連が成立しました！
+                    </p>
+                  </>
+                )}
                 {/* 一手戻す ＆ リスタート（ゲームオーバー時） */}
                 <div style={{ display: 'flex', gap: '8px', justifyContent: 'center', flexWrap: 'wrap' }}>
                   {SHOW_UNDO_BUTTON && (
@@ -1378,8 +1512,8 @@ export default function App() {
                       {confirmAction
                         ? selectedPlacement
                           ? '配置場所を選択中。「カードを設置する」ボタンで確定します。'
-                          : '配置可能マス（青破線）をタップして配置場所を選択してください。'
-                        : '配置可能マス（青破線）をタップしてカードを置きます。'}
+                          : '配置可能マスをタップして配置場所を選択してください。'
+                        : '配置可能マスをタップしてカードを置きます。'}
                     </span>
                   ) : (
                     <span>

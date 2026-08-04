@@ -84,8 +84,9 @@ export type LastActionInfo = {
 export type GameState = {
   currentPlayer: Player
   phase: Phase
-  winner: Player | null
+  winner: Player | 'draw' | null
   winningColor: Color | null
+  isDraw?: boolean // 引き分け判定フラグ
   isInitialRotation?: boolean // 初期カードの回転フェーズかどうか
   lastAction?: LastActionInfo | null // 直前プレイヤーの行動情報
 }

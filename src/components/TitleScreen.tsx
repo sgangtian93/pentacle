@@ -51,7 +51,6 @@ export const TitleScreen: React.FC<Props> = ({ onStart }) => {
       label: 'レベル１',
       sublabel: 'Easy',
       emoji: '🟢',
-      desc: '全てランダムに手を選択',
       color: '#16a34a',
       glow: 'rgba(22,163,74,0.5)',
       border: '#4ade80'
@@ -61,7 +60,6 @@ export const TitleScreen: React.FC<Props> = ({ onStart }) => {
       label: 'レベル２',
       sublabel: 'Casual',
       emoji: '🔵',
-      desc: '20%で即勝ち選択 / 他はランダム',
       color: '#0284c7',
       glow: 'rgba(2,132,199,0.5)',
       border: '#38bdf8'
@@ -71,7 +69,6 @@ export const TitleScreen: React.FC<Props> = ({ onStart }) => {
       label: 'レベル３',
       sublabel: 'Normal',
       emoji: '🟡',
-      desc: '50%で即勝ち / 5連・阻止を狙う',
       color: '#d97706',
       glow: 'rgba(217,119,6,0.5)',
       border: '#fbbf24'
@@ -81,7 +78,6 @@ export const TitleScreen: React.FC<Props> = ({ onStart }) => {
       label: 'レベル４',
       sublabel: 'Hard',
       emoji: '🔴',
-      desc: '80%で即勝ち / 5連・阻止を本格追求',
       color: '#dc2626',
       glow: 'rgba(220,38,38,0.5)',
       border: '#f87171'
@@ -91,7 +87,6 @@ export const TitleScreen: React.FC<Props> = ({ onStart }) => {
       label: 'レベル５',
       sublabel: 'Master',
       emoji: '🟣',
-      desc: '100%即勝ち / 自滅手を完全排除！',
       color: '#9333ea',
       glow: 'rgba(147,51,234,0.5)',
       border: '#c084fc'
@@ -101,7 +96,6 @@ export const TitleScreen: React.FC<Props> = ({ onStart }) => {
       label: 'レベル６',
       sublabel: 'God',
       emoji: '👑',
-      desc: '100%即勝ち / 必勝王手 ＆ 2手先読みAI！',
       color: '#e11d48',
       glow: 'rgba(225,29,72,0.5)',
       border: '#fb7185'
@@ -229,7 +223,6 @@ export const TitleScreen: React.FC<Props> = ({ onStart }) => {
                   <span className="title-diff-btn__emoji">{d.emoji}</span>
                   <span className="title-diff-btn__labels">
                     <span className="title-diff-btn__main">{d.label} <span className="title-diff-btn__en">({d.sublabel})</span></span>
-                    <span className="title-diff-btn__desc">{d.desc}</span>
                   </span>
                 </button>
               ))}

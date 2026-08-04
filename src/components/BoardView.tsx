@@ -45,6 +45,8 @@ export const BoardView: React.FC<Props> = ({
 }) => {
   // 配置フェーズ時に、マウスが乗っている「カードの基点位置」を記録
   const [hoverPos, setHoverPos] = useState<{ x: number; y: number } | null>(null)
+  // 回転フェーズ時に、マウスが乗っているカードのIDを記録
+  const [hoverCardId, setHoverCardId] = useState<string | null>(null)
 
   // ズーム（拡大縮小）倍率（ZOOM_MIN〜ZOOM_MAX, デフォルトZOOM_DEFAULT倍）
   const [zoom, setZoom] = useState(ZOOM_DEFAULT)
@@ -96,6 +98,13 @@ export const BoardView: React.FC<Props> = ({
   // (x,y) がカードの基点として配置可能かどうか
   const isValidBase = (x: number, y: number) => {
     return validPlacements.some(p => p.x === x && p.y === y)
+  }
+
+  // (x,y) がカード配置可能領域（上マスまたは下マス）であるかを調べ、そのカードの基点座標（上マス）を返す
+  const getPlacementBase = (x: number, y: number): { x: number; y: number } | null => {
+    if (isValidBase(x, y)) return { x, y }
+    if (y > 0 && isValidBase(x, y - 1)) return { x, y: y - 1 }
+    return null
   }
 
   /**
@@ -450,7 +459,8 @@ export const BoardView: React.FC<Props> = ({
         >
           {board.map((row, y) =>
             row.map((cell, x) => {
-              const validBase = !isCpuTurn && phase === 'place' && isValidBase(x, y)
+              const placementBase = !isCpuTurn && phase === 'place' ? getPlacementBase(x, y) : null
+              const isValidPlacementCell = Boolean(placementBase)
               const hovered = !isCpuTurn && phase === 'place' && !cell.occupied && isHoveredPlacement(x, y)
               const hasStone = cell.occupied && cell.stone
               const cardId = cell.stone?.cardId
@@ -461,12 +471,14 @@ export const BoardView: React.FC<Props> = ({
                */
               const handleCellPointerUp = (e: React.PointerEvent) => {
                 setHoverPos(null)
+                setHoverCardId(null)
                 if (dragInfo.current.hasMoved) return
                 if (isCpuTurn) return
                 e.preventDefault()
 
-                if (phase === 'place' && validBase && onCellClick) {
-                  onCellClick(x, y)
+                if (phase === 'place' && placementBase && onCellClick) {
+                  // 上下どちらのマスをタップしても基点(placementBase)の座標へ設置する
+                  onCellClick(placementBase.x, placementBase.y)
                 } else if (phase === 'rotate' && cardId && onSelectCard) {
                   // 同じカードを再クリックで選択解除、別カードは選択切り替え
                   onSelectCard(cardId === selectedCardId ? null : cardId)
@@ -483,18 +495,6 @@ export const BoardView: React.FC<Props> = ({
               let border = '1px solid #4b5563'
               let cursor = 'default'
 
-              // 直前アクション（設置・回転）によるセル背景色＆枠線ハイライト
-              if (isLastBoth) {
-                bg = '#3b0764' // 濃いバイオレット
-                border = '2px solid #c084fc'
-              } else if (isLastPlaced) {
-                bg = '#064e3b' // 濃いエメラルドグリーン
-                border = '2px solid #34d399'
-              } else if (isLastRotated) {
-                bg = '#701a75' // 濃いパープル/マゼンタ
-                border = '2px solid #f472b6'
-              }
-
               const isSelectedPlacementCell = Boolean(
                 !isCpuTurn &&
                 selectedPlacement &&
@@ -505,35 +505,14 @@ export const BoardView: React.FC<Props> = ({
               )
 
               if (!isCpuTurn && phase === 'place') {
-                if (validBase) {
-                  // 配置可能マス（青い破線）
-                  border = '2px dashed #60a5fa'
-                  bg = '#1e3a8a'
+                if (isValidPlacementCell) {
                   cursor = 'pointer'
                 }
-                if (hovered) {
-                  // ホバー中のカード2マスを濃い青でハイライト
-                  bg = '#2563eb'
-                }
                 if (isSelectedPlacementCell) {
-                  // 確定待ちで選択中の配置マス：明るいシアン/青で発光強調
-                  border = '2px solid #38bdf8'
-                  bg = '#1d4ed8'
                   cursor = 'pointer'
                 }
               } else if (!isCpuTurn && phase === 'rotate' && cardId) {
-                if (cardId === selectedCardId) {
-                  // 選択中のカード：明るいオレンジで強調
-                  border = '2px solid #f97316'
-                  bg = '#7c2d12'
-                  cursor = 'pointer'
-                } else {
-                  // 未選択の回転可能カード
-                  if (!isLastPlaced && !isLastRotated) {
-                    border = '2px solid #f59e0b'
-                  }
-                  cursor = 'pointer'
-                }
+                cursor = 'pointer'
               }
 
               const isSelectedCard = phase === 'rotate' && cardId && cardId === selectedCardId
@@ -556,11 +535,16 @@ export const BoardView: React.FC<Props> = ({
                   onPointerUp={handleCellPointerUp}
                   onMouseEnter={(e) => {
                     if ('pointerType' in e.nativeEvent && (e.nativeEvent as PointerEvent).pointerType === 'touch') return
-                    if (!isCpuTurn && phase === 'place' && validBase) {
-                      setHoverPos({ x, y })
+                    if (!isCpuTurn && phase === 'place' && placementBase) {
+                      setHoverPos(placementBase)
+                    } else if (!isCpuTurn && phase === 'rotate' && cardId) {
+                      setHoverCardId(cardId)
                     }
                   }}
-                  onMouseLeave={() => setHoverPos(null)}
+                  onMouseLeave={() => {
+                    setHoverPos(null)
+                    setHoverCardId(null)
+                  }}
                   style={{
                     width: '36px',
                     height: '36px',
@@ -605,11 +589,88 @@ export const BoardView: React.FC<Props> = ({
                     >
                       {showStoneText ? colorStyleMap[cell.stone!.color].label : ''}
                     </div>
-                  ) : validBase ? (
-                    // 配置可能マスには「＋」マークを表示
-                    <span style={{ color: '#93c5fd', fontSize: '10px', fontWeight: 'bold' }}>＋</span>
                   ) : null}
                 </div>
+              )
+            })
+          )}
+
+          {/* 直前アクション（設置・回転）の一体化カード枠 */}
+          {lastAction && (
+            placedCards.map(c => {
+              const isPlaced = lastAction.placedCardId && c.id === lastAction.placedCardId
+              const isRotated = lastAction.rotatedCardId && c.id === lastAction.rotatedCardId
+              if (!isPlaced && !isRotated) return null
+
+              const outlineClass = isPlaced && isRotated
+                ? 'last-both-outline'
+                : isPlaced
+                ? 'last-placed-outline'
+                : 'last-rotated-outline'
+
+              return (
+                <div
+                  key={`last-action-outline-${c.id}`}
+                  className={outlineClass}
+                  style={{
+                    left: `${BOARD_PAD + c.x * (CELL_SIZE + CELL_GAP)}px`,
+                    top: `${BOARD_PAD + c.y * (CELL_SIZE + CELL_GAP)}px`,
+                    width: `${CELL_SIZE}px`,
+                    height: `${CELL_SIZE * 2 + CELL_GAP}px`
+                  }}
+                />
+              )
+            })
+          )}
+
+          {/* 設置フェーズ中の一体化カード枠（配置可能場所一覧） */}
+          {!isCpuTurn && phase === 'place' && (
+            validPlacements.map(p => {
+              const isSelected = selectedPlacement && selectedPlacement.x === p.x && selectedPlacement.y === p.y
+              const isHovered = hoverPos && hoverPos.x === p.x && hoverPos.y === p.y && !isSelected
+              const outlineClass = isSelected
+                ? 'placement-selected-outline'
+                : isHovered
+                ? 'placement-hover-outline'
+                : 'placement-valid-outline'
+
+              return (
+                <div
+                  key={`placement-outline-${p.x}-${p.y}`}
+                  className={outlineClass}
+                  style={{
+                    left: `${BOARD_PAD + p.x * (CELL_SIZE + CELL_GAP)}px`,
+                    top: `${BOARD_PAD + p.y * (CELL_SIZE + CELL_GAP)}px`,
+                    width: `${CELL_SIZE}px`,
+                    height: `${CELL_SIZE * 2 + CELL_GAP}px`
+                  }}
+                />
+              )
+            })
+          )}
+
+          {/* 回転フェーズ中の一体化カード型オーバーレイ枠（全カードペア枠を常時表示） */}
+          {!isCpuTurn && phase === 'rotate' && (
+            placedCards.map(c => {
+              const isSelected = c.id === selectedCardId
+              const isHovered = c.id === hoverCardId && !isSelected
+              const outlineClass = isSelected
+                ? 'card-selected-outline'
+                : isHovered
+                ? 'card-hover-outline'
+                : 'card-default-outline'
+
+              return (
+                <div
+                  key={`card-outline-${c.id}`}
+                  className={outlineClass}
+                  style={{
+                    left: `${BOARD_PAD + c.x * (CELL_SIZE + CELL_GAP)}px`,
+                    top: `${BOARD_PAD + c.y * (CELL_SIZE + CELL_GAP)}px`,
+                    width: `${CELL_SIZE}px`,
+                    height: `${CELL_SIZE * 2 + CELL_GAP}px`
+                  }}
+                />
               )
             })
           )}

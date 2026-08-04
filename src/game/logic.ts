@@ -235,6 +235,14 @@ export function getUpdatedCellsForCard(card: Card) {
 }
 
 /**
+ * 引き分け判定
+ * 盤面にカードを配置できるマスが1つも無い場合に true を返す
+ */
+export function checkDraw(board: Board): boolean {
+  return getValidPlacementCells(board).length === 0
+}
+
+/**
  * ゲーム初期化
  * - 空盤面を作成
  * - ID生成関数を用意
