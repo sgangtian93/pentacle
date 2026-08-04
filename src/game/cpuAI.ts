@@ -156,9 +156,23 @@ function isForcedWinMove(
   return true
 }
 
+/** カードが2マスとも指定した単一の色（同色カード）か判定 */
+function isMonoColorCard(card: CardData | undefined, color: Color): boolean {
+  if (!card) return false
+  return card.topColor === color && card.bottomColor === color
+}
+
+/** 配置されたカードIDが指定した色の同色カードか判定 */
+function isPlacedMonoColorCard(cardId: string | undefined, color: Color, placedCards: Card[]): boolean {
+  if (!cardId) return false
+  const card = placedCards.find(c => c.id === cardId)
+  if (!card) return false
+  return card.topColor === color && card.bottomColor === color
+}
+
 /**
  * 盤面の評価関数
- * 自滅手ペナルティ・ネクストカード連動型4連評価・3連/2連の状況を数値化する
+ * 縦・横・斜めのネクストカード連動評価、両端開きの倍率補正、および自滅手ペナルティを計算する
  */
 function evaluateBoard(
   board: Board,
@@ -171,12 +185,13 @@ function evaluateBoard(
 
   // ネクストカードの色情報
   const opponentNextCard = nextCards[1]
-  const cpuNextCard = nextCards[2]
+  // レベル4では Next[2] が見えないため undefined 扱いとし、Next[2]なしとして計算
+  const cpuNextCard = (difficulty === 'level4' || difficulty === 'level3') ? undefined : nextCards[2]
 
-  // 1. 自滅手ペナルティ判定
+  // 1. 自滅手ペナルティ判定（-50,000点）
   // 盤面上に3連以上が存在する場合のみ、相手即勝ち反撃シミュレーションを実行
   if (maxChain >= 3 && canOpponentWinNextTurn(board, placedCards, opponentNextCard)) {
-    score -= (difficulty === 'level5' || difficulty === 'level6') ? 1000000 : 150000
+    score -= 50000
   }
 
   // 1.5 レベル6専用: 確定勝利手判定（相手がどう防ごうとしても、次の自分の手札で確定勝利できるか）
@@ -187,13 +202,11 @@ function evaluateBoard(
   }
 
   const directions = [
-    [1, 0],  // 横
-    [0, 1],  // 縦
-    [1, 1],  // 斜め下
-    [1, -1]  // 斜め上
+    { dx: 1, dy: 0, name: 'horizontal' },
+    { dx: 0, dy: 1, name: 'vertical' },
+    { dx: 1, dy: 1, name: 'diagonal' },
+    { dx: 1, dy: -1, name: 'diagonal' }
   ]
-
-
 
   for (let y = 0; y < HEIGHT; y++) {
     for (let x = 0; x < WIDTH; x++) {
@@ -202,62 +215,101 @@ function evaluateBoard(
 
       const color = cell.stone.color
 
-      for (const [dx, dy] of directions) {
-        let count = 1
-        let openEnds = 0
+      for (const { dx, dy, name } of directions) {
+        // 始点チェック：逆方向 (x - dx, y - dy) が同じ色なら、本セルからの探索は重複のためスキップ
+        const px = x - dx
+        const py = y - dy
+        if (px >= 0 && px < WIDTH && py >= 0 && py < HEIGHT && board[py][px].occupied && board[py][px].stone?.color === color) {
+          continue
+        }
 
-        // 正方向
+        let count = 1
+        const lineCells: { x: number; y: number; cardId?: string }[] = [{ x, y, cardId: cell.stone.cardId }]
+
+        // 正方向に連続する同色石をカウント
         let nx = x + dx
         let ny = y + dy
         while (nx >= 0 && nx < WIDTH && ny >= 0 && ny < HEIGHT && board[ny][nx].occupied && board[ny][nx].stone?.color === color) {
           count++
+          lineCells.push({ x: nx, y: ny, cardId: board[ny][nx].stone?.cardId })
           nx += dx
           ny += dy
         }
+
+        // 5連以上（即勝利）
+        if (count >= 5) {
+          score += 100000
+          continue
+        }
+
+        // 開き端数 (openEnds: 0, 1, 2)
+        let openEnds = 0
         if (nx >= 0 && nx < WIDTH && ny >= 0 && ny < HEIGHT && !board[ny][nx].occupied) {
           openEnds++
         }
-
-        // 逆方向
-        let px = x - dx
-        let py = y - dy
         if (px >= 0 && px < WIDTH && py >= 0 && py < HEIGHT && !board[py][px].occupied) {
           openEnds++
         }
 
-        if (count >= 5) {
-          score += 100000
-        } else if (count === 4) {
-          if (openEnds > 0) {
-            // 未完成4連（端空き）のネクストカード連動評価
-            const opponentHasColor = cardHasColor(opponentNextCard, color)
-            const cpuNextHasColor = cardHasColor(cpuNextCard, color)
-
-            if (difficulty === 'level3' || difficulty === 'level4') {
-              if (opponentHasColor) {
-                score -= 50000
-              } else {
-                score += 5000
-              }
-            } else if (difficulty === 'level5' || difficulty === 'level6') {
-              if (opponentHasColor) {
-                score -= 50000
-              } else if (cpuNextHasColor) {
-                score += 10000
-              } else {
-                score += 0
-              }
-            } else {
-              score += 5000
-            }
-          } else {
-            score += 1000
-          }
-        } else if (count === 3) {
-          score += openEnds > 0 ? 300 : 50
-        } else if (count === 2) {
-          score += 10
+        // 両端ブロック（openEnds === 0）で5連完成不可能な場合はスコア0
+        if (openEnds === 0) {
+          continue
         }
+
+        // ネクストカードの保有状況チェック
+        const oppHasAny = cardHasColor(opponentNextCard, color)
+        const cpuHasAny = cardHasColor(cpuNextCard, color)
+        const oppHasMono = isMonoColorCard(opponentNextCard, color)
+        const cpuHasMono = isMonoColorCard(cpuNextCard, color)
+
+        let baseScore = 0
+
+        if (name === 'vertical') {
+          // ── 縦ラインの評価 ──
+          if (count === 4) {
+            // 同色カード2枚を使った4連か判定（4マス全て同色カードで埋まっているか）
+            const monoCardCount = lineCells.filter(c => isPlacedMonoColorCard(c.cardId, color, placedCards)).length
+            if (monoCardCount === 4) {
+              if (oppHasAny && cpuHasAny) baseScore = -10000
+              else if (!oppHasAny && cpuHasAny) baseScore = 3000
+              else if (oppHasAny && !cpuHasAny) baseScore = -10000
+              else baseScore = -500
+            }
+          } else if (count === 3) {
+            // 同色カード1枚（2マス）＋異色カード1枚（1マス）の3連か判定
+            const monoCardCount = lineCells.filter(c => isPlacedMonoColorCard(c.cardId, color, placedCards)).length
+            if (monoCardCount === 2) {
+              // 縦3連はNextが「同色カード（2マス同色）」であるかに限定して判定
+              if (oppHasMono && cpuHasMono) baseScore = -10000
+              else if (!oppHasMono && cpuHasMono) baseScore = 3000
+              else if (oppHasMono && !cpuHasMono) baseScore = -10000
+              else baseScore = -1000
+            }
+          }
+        } else {
+          // ── 横・斜めラインの評価 ──
+          if (count === 4) {
+            if (oppHasAny && cpuHasAny) baseScore = -10000
+            else if (!oppHasAny && cpuHasAny) baseScore = 3000
+            else if (oppHasAny && !cpuHasAny) baseScore = -10000
+            else baseScore = -500
+          } else if (count === 3) {
+            if (oppHasAny && cpuHasAny) baseScore = 30
+            else if (!oppHasAny && cpuHasAny) baseScore = 30
+            else if (oppHasAny && !cpuHasAny) baseScore = -100
+            else baseScore = 10
+          } else if (count === 2) {
+            baseScore = 1
+          }
+        }
+
+        // 倍率補正
+        let multiplier = 1.0
+        if (openEnds === 2) {
+          multiplier = (name === 'diagonal') ? 1.5 : 2.0
+        }
+
+        score += baseScore * multiplier
       }
     }
   }

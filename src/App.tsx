@@ -666,7 +666,11 @@ export default function App() {
       // 回転フェーズ用: state を直接計算して setGame する（クロージャ問題を避ける）
       // ※ handleRotateCard / handleEndTurn は関数ごと古いクロージャになるため直接使えない
       const tid = setTimeout(() => {
-        const decision = pickCpuRotate(board, placedCards, cpuDifficulty, currentPlacedCardIdRef.current)
+        const cpuPlacedId = gameState.isInitialRotation
+          ? (initialCardRef.current?.id || null)
+          : currentPlacedCardIdRef.current
+
+        const decision = pickCpuRotate(board, placedCards, cpuDifficulty, cpuPlacedId)
         const cpuSide = gameState.currentPlayer
         const nextSide = cpuSide === 1 ? 2 : 1
 
@@ -718,16 +722,16 @@ export default function App() {
               }))
             } else {
               // ターン終了: 相手プレイヤーの配置フェーズへ
+              const lastActionInfo: LastActionInfo = {
+                player: cpuSide,
+                placedCardId: cpuPlacedId,
+                rotatedCardId: decision.cardId
+              }
+
               setGame(prev => {
                 const newNextCards = pendingNextCard
                   ? [...prev.nextCards, pendingNextCard]
                   : prev.nextCards
-
-                const lastActionInfo: LastActionInfo = {
-                  player: cpuSide,
-                  placedCardId: currentPlacedCardIdRef.current,
-                  rotatedCardId: decision.cardId
-                }
 
                 return {
                   ...prev,
@@ -758,16 +762,16 @@ export default function App() {
         } else {
           // 回転スキップ → ターン終了
           soundManager.playClick()
+          const lastActionInfo: LastActionInfo = {
+            player: cpuSide,
+            placedCardId: cpuPlacedId,
+            rotatedCardId: null
+          }
+
           setGame(prev => {
             const newNextCards = pendingNextCard
               ? [...prev.nextCards, pendingNextCard]
               : prev.nextCards
-
-            const lastActionInfo: LastActionInfo = {
-              player: cpuSide,
-              placedCardId: currentPlacedCardIdRef.current,
-              rotatedCardId: null
-            }
 
             return {
               ...prev,
