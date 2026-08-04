@@ -1,7 +1,8 @@
 {
   "name": "PENTACLE III",
   "short_name": "PENTACLE",
-  "start_url": "./",
+  "start_url": "/pentacle/",
+  "scope": "/pentacle/",
   "display": "standalone",
   "background_color": "#111827",
   "theme_color": "#333333",
