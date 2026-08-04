@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useRef } from 'react'
 import { soundManager } from '../utils/audio'
 
 export type GameMode = 'local' | 'cpu'
@@ -16,6 +16,11 @@ export const TitleScreen: React.FC<Props> = ({ onStart }) => {
   const [hoveredBtn, setHoveredBtn] = useState<string | null>(null)
   const [turnOrder, setTurnOrder] = useState<TurnOrder>('random')
 
+  // ドラッグスクロール管理
+  const diffListRef = useRef<HTMLDivElement>(null)
+  const isDraggingRef = useRef(false)
+  const dragInfoRef = useRef({ startY: 0, scrollTop: 0, isMoved: false })
+
   // タイトル画面表示時にBGMを開始
   useEffect(() => {
     soundManager.ensureBgmStarted()
@@ -30,7 +35,39 @@ export const TitleScreen: React.FC<Props> = ({ onStart }) => {
     }
   }
 
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    const container = diffListRef.current
+    if (!container) return
+    isDraggingRef.current = true
+    dragInfoRef.current = {
+      startY: e.clientY,
+      scrollTop: container.scrollTop,
+      isMoved: false
+    }
+  }
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isDraggingRef.current) return
+    const container = diffListRef.current
+    if (!container) return
+
+    const dy = e.clientY - dragInfoRef.current.startY
+    if (Math.abs(dy) > 5) {
+      dragInfoRef.current.isMoved = true
+    }
+    container.scrollTop = dragInfoRef.current.scrollTop - dy
+  }
+
+  const handlePointerUp = () => {
+    isDraggingRef.current = false
+  }
+
   const handleSelectDifficulty = (difficulty: CpuDifficulty) => {
+    // ドラッグ移動中の誤タップを防止
+    if (dragInfoRef.current.isMoved) {
+      dragInfoRef.current.isMoved = false
+      return
+    }
     soundManager.playClick()
     onStart('cpu', difficulty, turnOrder)
   }
@@ -204,28 +241,40 @@ export const TitleScreen: React.FC<Props> = ({ onStart }) => {
               </div>
             </div>
 
-            <p className="title-section-label" style={{ marginTop: '14px' }}>▼ 難易度を選択</p>
-            <div className="title-difficulty-buttons">
-              {difficultyConfig.map(d => (
-                <button
-                  key={d.id}
-                  className={`title-diff-btn${hoveredBtn === d.id ? ' hovered' : ''}`}
-                  style={{
-                    '--diff-color': d.color,
-                    '--diff-glow': d.glow,
-                    '--diff-border': d.border,
-                  } as React.CSSProperties}
-                  onClick={() => handleSelectDifficulty(d.id)}
-                  onMouseEnter={() => setHoveredBtn(d.id)}
-                  onMouseLeave={() => setHoveredBtn(null)}
-                  id={`btn-difficulty-${d.id}`}
-                >
-                  <span className="title-diff-btn__emoji">{d.emoji}</span>
-                  <span className="title-diff-btn__labels">
-                    <span className="title-diff-btn__main">{d.label} <span className="title-diff-btn__en">({d.sublabel})</span></span>
-                  </span>
-                </button>
-              ))}
+            <div className="title-diff-header">
+              <span className="title-section-label" style={{ margin: 0 }}>▼ 難易度を選択</span>
+              <span className="title-scroll-hint">↕ 上下にスクロール</span>
+            </div>
+            <div className="title-difficulty-wrapper">
+              <div
+                ref={diffListRef}
+                className="title-difficulty-buttons"
+                onPointerDown={handlePointerDown}
+                onPointerMove={handlePointerMove}
+                onPointerUp={handlePointerUp}
+                onPointerCancel={handlePointerUp}
+              >
+                {difficultyConfig.map(d => (
+                  <button
+                    key={d.id}
+                    className={`title-diff-btn${hoveredBtn === d.id ? ' hovered' : ''}`}
+                    style={{
+                      '--diff-color': d.color,
+                      '--diff-glow': d.glow,
+                      '--diff-border': d.border,
+                    } as React.CSSProperties}
+                    onClick={() => handleSelectDifficulty(d.id)}
+                    onMouseEnter={() => setHoveredBtn(d.id)}
+                    onMouseLeave={() => setHoveredBtn(null)}
+                    id={`btn-difficulty-${d.id}`}
+                  >
+                    <span className="title-diff-btn__emoji">{d.emoji}</span>
+                    <span className="title-diff-btn__labels">
+                      <span className="title-diff-btn__main">{d.label} <span className="title-diff-btn__en">({d.sublabel})</span></span>
+                    </span>
+                  </button>
+                ))}
+              </div>
             </div>
             <button
               className="title-back-btn"
