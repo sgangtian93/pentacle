@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pentacle-v2';
+const CACHE_NAME = 'pentacle-v3';
 
 const ASSETS = [
   './',
@@ -27,13 +27,31 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
+  // ナビゲーションリクエスト（HTML取得など）は Network-First
   if (event.request.mode === 'navigate') {
     event.respondWith(
-      caches.match(event.request).then((res) => res || fetch(event.request))
+      fetch(event.request)
+        .then((response) => {
+          const copy = response.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+          return response;
+        })
+        .catch(() => caches.match(event.request))
     );
     return;
   }
+
+  // その他の静的ファイルは Cache-First（無ければネットワーク）
   event.respondWith(
-    caches.match(event.request).then((res) => res || fetch(event.request))
+    caches.match(event.request).then((res) => {
+      if (res) return res;
+      return fetch(event.request).then((networkResponse) => {
+        if (networkResponse.status === 200) {
+          const copy = networkResponse.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+        }
+        return networkResponse;
+      });
+    })
   );
 });

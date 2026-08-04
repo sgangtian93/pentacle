@@ -6,7 +6,7 @@ export default defineConfig({
   plugins: [react()],
   root: '.',
   build: {
-    minify: false
+    outDir: 'dist'
   },
   server: {
     port: 5173

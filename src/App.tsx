@@ -203,11 +203,8 @@ export default function App() {
     setHistory(prev => prev.slice(0, -1))
     setGame(previousGame)
     setSelectedCardId(null)
-    setPendingNextCard(null)
     setSelectedPlacement(null)
-    setSelectedCardId(null)
-    updatePlacedCardId(null)
-    updateRotatedCardId(null) // 一手戻す時はネクスト補充もキャンセル
+    setPendingNextCard(null)
     updatePlacedCardId(null)
     updateRotatedCardId(null)
   }

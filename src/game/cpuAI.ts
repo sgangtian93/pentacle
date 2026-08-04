@@ -1,5 +1,5 @@
 /**
- * CPU 思考エンジン (レベル1 〜 レベル5)
+ * CPU 思考エンジン (レベル1 〜 レベル6)
  */
 import { Board, Card, CardData, Color, Player, WIDTH, HEIGHT, WIN_LENGTH } from './types'
 import { getValidPlacementCells, checkWinAfterUpdate, getUpdatedCellsForCard } from './logic'
@@ -186,7 +186,8 @@ function evaluateBoard(
   // ネクストカードの色情報
   const opponentNextCard = nextCards[1]
   // レベル4では Next[2] が見えないため undefined 扱いとし、Next[2]なしとして計算
-  const cpuNextCard = (difficulty === 'level4' || difficulty === 'level3') ? undefined : nextCards[2]
+  // レベル4では Next[2]（自分の次手番）は見えない前提とし、Next[2]なし として計算
+  const cpuNextCard = difficulty === 'level4' ? undefined : nextCards[2]
 
   // 1. 自滅手ペナルティ判定（-50,000点）
   // 盤面上に3連以上が存在する場合のみ、相手即勝ち反撃シミュレーションを実行
@@ -554,6 +555,97 @@ export function pickCpuPlace(
     }
   }
 
+  // ─── レベル5: 自滅手完全排除 ＋ 盤面評価関数による最良手探索 ───
+  if (difficulty === 'level5') {
+    const opponentNextCard5 = nextCards[1]
+
+    type MoveCandidate5 = {
+      x: number
+      y: number
+      rotateCardId: string | null
+      tempBoard: Board
+      currentPlacedCards: Card[]
+    }
+
+    const allMoves5: MoveCandidate5[] = []
+    const rotateOptions5: (string | null)[] = [null, 'NEW_CARD', ...placedCards.map(c => c.id)]
+
+    for (const cell of validCells) {
+      const tempBoardAfterPlace5 = cloneBoard(board)
+      tempBoardAfterPlace5[cell.y][cell.x].occupied = true
+      tempBoardAfterPlace5[cell.y][cell.x].stone = { color: cardData.topColor, cardId: cardData.id }
+      tempBoardAfterPlace5[cell.y + 1][cell.x].occupied = true
+      tempBoardAfterPlace5[cell.y + 1][cell.x].stone = { color: cardData.bottomColor, cardId: cardData.id }
+
+      const newPlacedCard5: Card = { ...cardData, x: cell.x, y: cell.y, isRotated: false }
+
+      for (const rotOpt of rotateOptions5) {
+        const tempBoard5 = cloneBoard(tempBoardAfterPlace5)
+        let currentPlacedCards5 = [...placedCards, newPlacedCard5]
+
+        if (rotOpt === 'NEW_CARD') {
+          tempBoard5[cell.y][cell.x].stone = { color: cardData.bottomColor, cardId: cardData.id }
+          tempBoard5[cell.y + 1][cell.x].stone = { color: cardData.topColor, cardId: cardData.id }
+          currentPlacedCards5 = [...placedCards, { ...newPlacedCard5, isRotated: true, topColor: cardData.bottomColor, bottomColor: cardData.topColor }]
+        } else if (rotOpt !== null) {
+          const card = placedCards.find(c => c.id === rotOpt)
+          if (card) {
+            tempBoard5[card.y][card.x].stone = { color: card.bottomColor, cardId: card.id }
+            tempBoard5[card.y + 1][card.x].stone = { color: card.topColor, cardId: card.id }
+            currentPlacedCards5 = [...placedCards.map(c => c.id === rotOpt ? { ...c, isRotated: !c.isRotated, topColor: c.bottomColor, bottomColor: c.topColor } : c), newPlacedCard5]
+          }
+        }
+
+        allMoves5.push({ x: cell.x, y: cell.y, rotateCardId: rotOpt, tempBoard: tempBoard5, currentPlacedCards: currentPlacedCards5 })
+      }
+    }
+
+    // 自滅手の完全排除（相手が次ターンに即勝ちできる手をフィルタリング）
+    let safeMoves5 = allMoves5.filter(move => {
+      const maxChain5 = getMaxChainCount(move.tempBoard)
+      if (maxChain5 >= 3 && canOpponentWinNextTurn(move.tempBoard, move.currentPlacedCards, opponentNextCard5)) {
+        return false
+      }
+      return true
+    })
+
+    // 全候補が自滅手になる絶望的局面ではフォールバック
+    if (safeMoves5.length === 0) safeMoves5 = allMoves5
+
+    // 盤面評価関数で最良手を選定
+    let bestScore5 = -Infinity
+    let bestCandidates5: MoveCandidate5[] = []
+
+    for (const move of safeMoves5) {
+      const score = evaluateBoard(move.tempBoard, difficulty, nextCards, move.currentPlacedCards)
+      if (score > bestScore5) {
+        bestScore5 = score
+        bestCandidates5 = [move]
+      } else if (score === bestScore5) {
+        bestCandidates5.push(move)
+      }
+    }
+
+    if (bestCandidates5.length > 0) {
+      const chosen = pickRandom(bestCandidates5)
+      reservedComboRotateCardId = chosen.rotateCardId
+      isComboReserved = true
+      return { x: chosen.x, y: chosen.y }
+    }
+  }
+
+  // レベル3: ランダム配置 ＋ ランダム回転（即勝ち手を選ばなかった場合）
+  if (difficulty === 'level3') {
+    const chosen = pickRandom(validCells)
+    if (placedCards.length > 0 && Math.random() < 0.5) {
+      reservedComboRotateCardId = pickRandom(placedCards).id
+    } else {
+      reservedComboRotateCardId = null
+    }
+    isComboReserved = true
+    return { x: chosen.x, y: chosen.y }
+  }
+
   // 即勝ち手を選ばない、または即勝ち手が無い場合 (レベル2)
   if (difficulty === 'level2') {
     const chosen = pickRandom(validCells)
@@ -566,7 +658,7 @@ export function pickCpuPlace(
     return { x: chosen.x, y: chosen.y }
   }
 
-  // レベル3, 4, 5: 盤面評価関数による最良手（配置＋回転の組合せ）の選定
+  // レベル4: 盤面評価関数による最良手（配置＋回転の組合せ）の選定（Next[2]なし）
   let bestScore = -Infinity
   let bestMoves: { x: number; y: number; rotateCardId: string | null }[] = []
 
