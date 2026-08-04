@@ -18,7 +18,8 @@ root.render(
 // sw.js が存在すればブラウザに登録される。
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js').catch(() => {
+    const swUrl = `${import.meta.env.BASE_URL}sw.js`
+    navigator.serviceWorker.register(swUrl).catch(() => {
       // 登録失敗時は何もしない（無視）
     })
   })
