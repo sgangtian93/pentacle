@@ -156,7 +156,7 @@ export const HelpModal: React.FC<Props> = ({ isOpen, onClose }) => {
               🏆 基本ルール ＆ 勝利条件
             </h3>
             <p style={{ margin: '0 0 10px 0', color: '#e5e7eb' }}>
-              11×14マスの盤面にカードを交互に配置し、自分の手番中に<strong style={{ color: '#60a5fa' }}>同じ色（赤・青・黄）の石を縦・横・斜めのいずれかに5つ以上連続</strong>して並べたプレイヤーが勝利となります！
+              11×14マスの盤面にカードを交互に設置し、自分の手番中に<strong style={{ color: '#60a5fa' }}>同じ色（赤・青・黄）の石を縦・横・斜めのいずれかに5つ以上連続</strong>して並べたプレイヤーが勝利となります！
             </p>
 
             {/* 各色の5連バッジ */}
@@ -176,7 +176,7 @@ export const HelpModal: React.FC<Props> = ({ isOpen, onClose }) => {
             <div style={{ backgroundColor: '#1f2937', padding: '10px 12px', borderRadius: '8px', border: '1px solid #374151', fontSize: '12px' }}>
               <strong style={{ color: '#f3f4f6' }}>🤝 引き分け条件:</strong>
               <span style={{ color: '#9ca3af', marginLeft: '6px' }}>
-                盤上にカードを配置できる有効な空きマスが完全になくなった場合、引き分けとなります。
+                盤上にカードを設置できる有効な空きマスが完全になくなった場合、引き分けとなります。
               </span>
             </div>
           </section>
@@ -188,23 +188,23 @@ export const HelpModal: React.FC<Props> = ({ isOpen, onClose }) => {
             </h3>
             <ol style={{ margin: 0, paddingLeft: '20px', display: 'flex', flexDirection: 'column', gap: '10px', color: '#d1d5db' }}>
               <li>
-                <strong style={{ color: '#60a5fa' }}>【1】カードの配置フェーズ</strong><br />
-                ネクスト1（NEXT 1）に表示されているカードを、盤面上にある<strong style={{ color: '#93c5fd' }}>「配置可能マス」（水色ガイド枠＋）</strong>をタップして配置します。<br />
+                <strong style={{ color: '#60a5fa' }}>【1】カードの設置フェーズ</strong><br />
+                ネクスト1（NEXT 1）に表示されているカードを、盤面上にある<strong style={{ color: '#93c5fd' }}>「設置可能マス」（水色ガイド枠＋）</strong>をタップして設置します。<br />
                 <span style={{ color: '#9ca3af', fontSize: '11px' }}>
-                  ※確認設定がONの場合、配置場所を選択後に画面下の「カードを設置する ➔」ボタンを押して確定します。<br />
-                  ※配置条件: 既に置いてあるカードに1マス以上隣接し、縦2マス分の空きがある領域。
+                  ※確認設定がONの場合、設置場所を選択後に画面下の「カードを設置する ➔」ボタンを押して確定します。<br />
+                  ※設置条件: 既に置いてあるカードに1マス以上隣接し、縦2マス分の空きがある領域。
                 </span>
               </li>
               <li>
                 <strong style={{ color: '#60a5fa' }}>【2】既存カードの回転フェーズ（任意）</strong><br />
-                カード配置後、盤面上に設置されている全カードの中から1枚を選んで<strong style={{ color: '#f59e0b' }}>180度回転（上下の石の色を反転）</strong>させることができます。（1ターン1回まで）<br />
+                カード設置後、盤面上に設置されている全カードの中から1枚を選んで<strong style={{ color: '#f59e0b' }}>180度回転（上下の石の色を反転）</strong>させることができます。（1ターン1回まで）<br />
                 <span style={{ color: '#9ca3af', fontSize: '11px' }}>
                   ※回転しない場合は「回転せずにターン終了 ➔」ボタンを押してスキップできます。
                 </span>
               </li>
               <li>
                 <strong style={{ color: '#60a5fa' }}>【3】勝敗判定</strong><br />
-                カード配置直後、および回転実行直後の両方のタイミングで勝敗判定（5連チェック）が行われます。
+                カード設置直後、および回転実行直後の両方のタイミングで勝敗判定（5連チェック）が行われます。
               </li>
             </ol>
           </section>

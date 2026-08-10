@@ -10,6 +10,7 @@ type Props = {
   selectedCardId?: string | null  // 回転フェーズで選択中のカードID
   selectedPlacement?: { x: number; y: number } | null // 設置フェーズで選択中のマス座標
   animatingRotateCardId?: string | null // 現在回転アニメーション実行中のカードID
+  revertingRotateCardId?: string | null // リバートアニメーション実行中のカードID（別カード選択時に元のカードを戻す）
   onCellClick?: (x: number, y: number) => void
   onSelectCard?: (cardId: string | null) => void  // カード選択（nullで解除）
   showStoneText?: boolean
@@ -37,6 +38,7 @@ export const BoardView: React.FC<Props> = ({
   selectedCardId = null,
   selectedPlacement = null,
   animatingRotateCardId = null,
+  revertingRotateCardId = null,
   onCellClick,
   onSelectCard,
   showStoneText = false,
@@ -516,7 +518,10 @@ export const BoardView: React.FC<Props> = ({
               }
 
               const isSelectedCard = phase === 'rotate' && cardId && cardId === selectedCardId
-              const isRotatingCard = Boolean(cardId && animatingRotateCardId && cardId === animatingRotateCardId)
+              const isRotatingCard = Boolean(cardId && (
+                (animatingRotateCardId && cardId === animatingRotateCardId) ||
+                (revertingRotateCardId && cardId === revertingRotateCardId)
+              ))
               const targetCard = cardId ? placedCards.find(c => c.id === cardId) : null
               const isTopCell = Boolean(targetCard && targetCard.x === x && targetCard.y === y)
               const isTopCellOfSelectedCard = isSelectedCard && isTopCell
@@ -649,31 +654,30 @@ export const BoardView: React.FC<Props> = ({
             })
           )}
 
-          {/* 回転フェーズ中の一体化カード型オーバーレイ枠（全カードペア枠を常時表示） */}
-          {!isCpuTurn && phase === 'rotate' && (
-            placedCards.map(c => {
-              const isSelected = c.id === selectedCardId
-              const isHovered = c.id === hoverCardId && !isSelected
-              const outlineClass = isSelected
-                ? 'card-selected-outline'
-                : isHovered
-                ? 'card-hover-outline'
-                : 'card-default-outline'
+          {/* 一体化カード型オーバーレイ枠（常時表示：回転フェーズ時は選択・ホバー状態に応じて枠を変化） */}
+          {placedCards.map(c => {
+            const isRotatePhaseInteractive = !isCpuTurn && phase === 'rotate'
+            const isSelected = isRotatePhaseInteractive && c.id === selectedCardId
+            const isHovered = isRotatePhaseInteractive && c.id === hoverCardId && !isSelected
+            const outlineClass = isSelected
+              ? 'card-selected-outline'
+              : isHovered
+              ? 'card-hover-outline'
+              : 'card-default-outline'
 
-              return (
-                <div
-                  key={`card-outline-${c.id}`}
-                  className={outlineClass}
-                  style={{
-                    left: `${BOARD_PAD + c.x * (CELL_SIZE + CELL_GAP)}px`,
-                    top: `${BOARD_PAD + c.y * (CELL_SIZE + CELL_GAP)}px`,
-                    width: `${CELL_SIZE}px`,
-                    height: `${CELL_SIZE * 2 + CELL_GAP}px`
-                  }}
-                />
-              )
-            })
-          )}
+            return (
+              <div
+                key={`card-outline-${c.id}`}
+                className={outlineClass}
+                style={{
+                  left: `${BOARD_PAD + c.x * (CELL_SIZE + CELL_GAP)}px`,
+                  top: `${BOARD_PAD + c.y * (CELL_SIZE + CELL_GAP)}px`,
+                  width: `${CELL_SIZE}px`,
+                  height: `${CELL_SIZE * 2 + CELL_GAP}px`
+                }}
+              />
+            )
+          })}
           {/* 勝利ライン SVGオーバーレイ：board divの内側に置くことで
               transform: scale(zoom) を継承し、座標計算を簡略化する */}
           {phase === 'gameover' && winningConnections.length > 0 && (

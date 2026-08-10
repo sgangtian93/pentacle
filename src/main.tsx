@@ -14,13 +14,22 @@ root.render(
 )
 
 // --- Service Worker の登録処理 ---
-// PWA（オフライン対応）やキャッシュ高速化のための仕組み。
-// sw.js が存在すればブラウザに登録される。
+// 本番ビルド時のみ登録（開発サーバーでは登録しない）
+// devサーバーでSWが有効だと古いキャッシュがリクエストを横取りし、
+// リロード時に暗い画面になるバグが発生するため。
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
-    const swUrl = `${import.meta.env.BASE_URL}sw.js`
-    navigator.serviceWorker.register(swUrl).catch(() => {
-      // 登録失敗時は何もしない（無視）
+  if (import.meta.env.DEV) {
+    // 開発環境：残留しているSWをすべて削除する（index.htmlのインラインスクリプトと二重保陽）
+    navigator.serviceWorker.getRegistrations().then(regs => {
+      regs.forEach(reg => reg.unregister())
     })
-  })
+  } else {
+    // 本番環境：SWを登録
+    window.addEventListener('load', () => {
+      const swUrl = `${import.meta.env.BASE_URL}sw.js`
+      navigator.serviceWorker.register(swUrl).catch(() => {
+        // 登録失敗時は何もしない（無視）
+      })
+    })
+  }
 }

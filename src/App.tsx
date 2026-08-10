@@ -167,6 +167,12 @@ export default function App() {
   const [selectedPlacement, setSelectedPlacement] = useState<{ x: number; y: number } | null>(null)
   // 回転アニメーション実行中のカードID
   const [animatingRotateCardId, setAnimatingRotateCardId] = useState<string | null>(null)
+  // confirmAction=ON 時：アニメーション後にプレビュー表示中のカードID（確定ボタンまで石の色を仮反転して表示）
+  const [previewRotatedCardId, setPreviewRotatedCardId] = useState<string | null>(null)
+  // confirmAction=ON 時：プレビュー解除時にリバートアニメーションを再生中のカードID（アニメーション間は入れ替え色を維持）
+  const [revertingRotateCardId, setRevertingRotateCardId] = useState<string | null>(null)
+  // confirmAction=ON 時：フライアニメーション後に盤面プレビュー表示中の配置情報（確定ボタンまで他のマスに移動可能）
+  const [previewPlacement, setPreviewPlacement] = useState<{ x: number, y: number, cardData: CardData } | null>(null)
 
   // 現ターンで設置・回転されたカードID（手番終了時に lastAction へ反映）
   const [currentPlacedCardId, setCurrentPlacedCardId] = useState<string | null>(null)
@@ -204,6 +210,9 @@ export default function App() {
     setGame(previousGame)
     setSelectedCardId(null)
     setSelectedPlacement(null)
+    setPreviewRotatedCardId(null)
+    setRevertingRotateCardId(null)
+    setPreviewPlacement(null)
     setPendingNextCard(null)
     updatePlacedCardId(null)
     updateRotatedCardId(null)
@@ -222,6 +231,65 @@ export default function App() {
     return getValidPlacementCells(board)
   }, [board, gameState.phase])
 
+  // confirmAction=ON 時の回転プレビュー＋リバート中＋配置プレビューをマージした表示用データ
+  const displayBoard = useMemo(() => {
+    let base = board
+
+    // 回転プレビューおよびリバート中のカードの色を反転表示
+    const swapIds = [previewRotatedCardId, revertingRotateCardId].filter(Boolean) as string[]
+    for (const swapId of swapIds) {
+      const card = placedCards.find(c => c.id === swapId)
+      if (card) {
+        base = base.map((row, ry) => row.map((cell, rx) => {
+          if (!cell.occupied || !cell.stone) return cell
+          if (cell.stone.cardId !== swapId) return cell
+          const isTopCell = ry === card.y && rx === card.x
+          const isBottomCell = ry === card.y + 1 && rx === card.x
+          if (isTopCell) return { ...cell, stone: { ...cell.stone, color: card.bottomColor } }
+          if (isBottomCell) return { ...cell, stone: { ...cell.stone, color: card.topColor } }
+          return cell
+        }))
+      }
+    }
+
+    // 配置プレビュー：指定マスに仮の石を表示
+    if (previewPlacement) {
+      const { x, y, cardData } = previewPlacement
+      base = base.map((row, ry) => row.map((cell, rx) => {
+        if (ry === y && rx === x) return { ...cell, occupied: true, stone: { color: cardData.topColor, cardId: cardData.id } }
+        if (ry === y + 1 && rx === x) return { ...cell, occupied: true, stone: { color: cardData.bottomColor, cardId: cardData.id } }
+        return cell
+      }))
+    }
+
+    return base
+  }, [board, placedCards, previewRotatedCardId, revertingRotateCardId, previewPlacement])
+
+  const displayPlacedCards = useMemo(() => {
+    let cards = placedCards
+
+    // 回転プレビューおよびリバート中のカードの色を反転表示
+    const swapIds = [previewRotatedCardId, revertingRotateCardId].filter(Boolean) as string[]
+    cards = cards.map(c => {
+      if (!swapIds.includes(c.id)) return c
+      return { ...c, topColor: c.bottomColor, bottomColor: c.topColor, isRotated: !c.isRotated }
+    })
+
+    // 配置プレビュー：仮カードを追加（枠表示のため）
+    if (previewPlacement) {
+      const { x, y, cardData } = previewPlacement
+      const previewCard: Card = {
+        ...cardData,
+        x,
+        y,
+        isRotated: false
+      }
+      cards = [...cards, previewCard]
+    }
+
+    return cards
+  }, [placedCards, previewRotatedCardId, revertingRotateCardId, previewPlacement])
+
   // 配置可能マスがタップされた時の処理（選択または直ちに配置）
   const handleCellClick = (x: number, y: number) => {
     if (gameState.phase !== 'place') return
@@ -233,19 +301,29 @@ export default function App() {
       setSelectedPlacement(null)
       handlePlaceCard(x, y)
     } else {
-      // 確認表示ONの場合：タップした場所を選択状態にし、効果音を再生
-      soundManager.playSelect()
+      // 確認表示ONの場合：前のプレビューをリセットし、即フライアニメーション起動
+      // （着弾後に handleFlyImpact が previewPlacement をセットして盤面にプレビュー表示）
+      setPreviewPlacement(null)
       setSelectedPlacement({ x, y })
+      handlePlaceCard(x, y)
     }
   }
 
   // 選択中のマスにカード配置を確定
   const handleConfirmPlace = () => {
+    if (isPlayerDisabled) return
+    if (activeFly !== null) return
+
+    if (previewPlacement) {
+      // プレビュー中の状態なら、すでにアニメーション済みなので直接確定処理へ
+      handlePlaceCommit(previewPlacement.x, previewPlacement.y, previewPlacement.cardData)
+      setPreviewPlacement(null)
+      setSelectedPlacement(null)
+      return
+    }
+
     if (!selectedPlacement) return
     if (gameState.phase !== 'place') return
-    if (activeFly !== null) return
-    if (isPlayerDisabled) return
-
     const { x, y } = selectedPlacement
     setSelectedPlacement(null)
     handlePlaceCard(x, y)
@@ -297,12 +375,31 @@ export default function App() {
     }
 
     // ② 通常の手番での配置の場合
+    if (confirmAction && !isCpuTurn) {
+      // confirmAction=ON かつプレイヤーのターン：ゲームstateを変更せず、プレビュー表示にセットするだけ
+      // CPUのターンは confirmAction を無視して即座にコミット（プレビューループを防止）
+      setPreviewPlacement({
+        x: activeFly.targetX,
+        y: activeFly.targetY,
+        cardData: activeFly.cardData
+      })
+      return
+    }
+
+    // confirmAction=OFF：従来通り即座に確定
+    handlePlaceCommit(activeFly.targetX, activeFly.targetY, activeFly.cardData)
+  }
+
+  // 配置を実際にゲームstateに反映する共通処理（confirmAction ON/OFF 共通）
+  const handlePlaceCommit = (x: number, y: number, cardData: CardData) => {
+    if (gameState.phase !== 'place') return
+
     saveHistory()
 
     const cardToPlace: Card = {
-      ...activeFly.cardData,
-      x: activeFly.targetX,
-      y: activeFly.targetY,
+      ...cardData,
+      x,
+      y,
       isRotated: false
     }
 
@@ -439,11 +536,39 @@ export default function App() {
         setSelectedCardId(null)
       }
     } else {
-      // 回転確認がオンの場合：従来通り選択状態にして確定ボタンを待つ
+      // 回転確認がオンの場合：タップ時にプレビューアニメーションを再生し、アニメーション後に石を反転表示して確定ボタンを待つ
       if (cardId) {
-        soundManager.playSelect()
+        if (animatingRotateCardId) return
+
+        // 別カードに切り替える場合：前のプレビューカードにリバートアニメーションを再生
+        const prevId = previewRotatedCardId
+        if (prevId && prevId !== cardId) {
+          // リバートアニメーション開始（入れ替え色を維持したままアニメーション）
+          setRevertingRotateCardId(prevId)
+          setTimeout(() => {
+            setRevertingRotateCardId(null)
+          }, 450)
+        }
+
+        // プレビューをリセットして新カードの前向アニメーションを開始（リバートと同時並行）
+        setPreviewRotatedCardId(null)
+        soundManager.playRotateCard()
+        setSelectedCardId(cardId)
+        setAnimatingRotateCardId(cardId)
+        setTimeout(() => {
+          setAnimatingRotateCardId(null)
+          setPreviewRotatedCardId(cardId)
+        }, 450)
+      } else {
+        // 選択解除（nullタップ）：プレビュー中ならリバートアニメーションを再生
+        const prevId = previewRotatedCardId
+        if (prevId) {
+          setRevertingRotateCardId(prevId)
+          setTimeout(() => setRevertingRotateCardId(null), 450)
+        }
+        setSelectedCardId(null)
+        setPreviewRotatedCardId(null)
       }
-      setSelectedCardId(cardId)
     }
   }
 
@@ -458,14 +583,11 @@ export default function App() {
       if (!card) return
 
       const cardToRotate = selectedCardId
-      setAnimatingRotateCardId(cardToRotate)
-      soundManager.playRotateCard()
-
-      setTimeout(() => {
-        handleRotateCard(cardToRotate)
-        setAnimatingRotateCardId(null)
-        setSelectedCardId(null)
-      }, 450)
+      // confirmAction=ON時はプレビュー済みのため即座に確定（handleRotateCardがgame stateを更新）
+      setPreviewRotatedCardId(null)
+      handleRotateCard(cardToRotate)
+      setAnimatingRotateCardId(null)
+      setSelectedCardId(null)
     } else {
       soundManager.playClick()
       if (gameState.isInitialRotation) {
@@ -1193,13 +1315,14 @@ export default function App() {
         {/* 盤面描画（メインコンテンツ） */}
         <div className="main-content">
           <BoardView
-            board={board}
+            board={displayBoard}
             phase={gameState.phase}
             validPlacements={validPlacements}
-            placedCards={placedCards}
+            placedCards={displayPlacedCards}
             selectedCardId={selectedCardId}
             selectedPlacement={selectedPlacement}
             animatingRotateCardId={animatingRotateCardId}
+            revertingRotateCardId={revertingRotateCardId}
             onCellClick={handleCellClick}
             onSelectCard={handleSelectCard}
             showStoneText={showStoneText}
@@ -1392,7 +1515,7 @@ export default function App() {
                       🤝 引き分け！
                     </h2>
                     <p style={{ margin: '0 0 12px 0', color: '#d1d5db', fontSize: '13px' }}>
-                      盤面にカードを配置できるマスがなくなりました。
+                      盤面にカードを設置できるマスがなくなりました。
                     </p>
                   </>
                 ) : (
@@ -1491,7 +1614,7 @@ export default function App() {
                       {gameState.isInitialRotation
                         ? '【初期回転】'
                         : gameState.phase === 'place'
-                        ? '【配置】'
+                        ? '【設置】'
                         : '【回転】'}
                     </span>
                   </div>
@@ -1507,15 +1630,19 @@ export default function App() {
                   ) : gameState.phase === 'place' ? (
                     <span>
                       {confirmAction
-                        ? selectedPlacement
-                          ? '配置場所を選択中。「カードを設置する」ボタンで確定します。'
-                          : '配置可能マスをタップして配置場所を選択してください。'
-                        : '配置可能マスをタップしてカードを置きます。'}
+                        ? previewPlacement
+                          ? '設置プレビュー中。「カードを設置する」で確定、別のマスをタップすると選び直せます。'
+                          : activeFly
+                          ? '設置中...'
+                          : '設置可能マスをタップすると設置をプレビューします。'
+                        : '設置可能マスをタップしてカードを置きます。'}
                     </span>
                   ) : (
                     <span>
                       {confirmAction
-                        ? '盤面のカードをタップして回転するか、そのまま終了してください。'
+                        ? selectedCardId
+                          ? '回転を確認しました。「回転してターン終了」で確定します。'
+                          : '盤面のカードをタップすると回転をプレビューします。確定ボタンで終了します。'
                         : '盤面のカードをタップすると回転してターン終了します。'}
                     </span>
                   )}
@@ -1526,23 +1653,23 @@ export default function App() {
                   <div style={{ marginTop: '8px', textAlign: 'right' }}>
                     <button
                       onClick={handleConfirmPlace}
-                      disabled={!selectedPlacement || !!activeFly || isPlayerDisabled}
+                      disabled={!previewPlacement || !!activeFly || isPlayerDisabled}
                       style={{
                         padding: '6px 12px',
                         fontSize: '12px',
-                        backgroundColor: isPlayerDisabled || !selectedPlacement ? '#374151' : '#16a34a',
-                        color: isPlayerDisabled || !selectedPlacement ? '#9ca3af' : '#ffffff',
-                        border: (isPlayerDisabled || !selectedPlacement) ? '1px solid #4b5563' : '2px solid #4ade80',
+                        backgroundColor: isPlayerDisabled || !previewPlacement ? '#374151' : '#16a34a',
+                        color: isPlayerDisabled || !previewPlacement ? '#9ca3af' : '#ffffff',
+                        border: (isPlayerDisabled || !previewPlacement) ? '1px solid #4b5563' : '2px solid #4ade80',
                         borderRadius: '6px',
                         fontWeight: 'bold',
-                        cursor: (!selectedPlacement || activeFly || isPlayerDisabled) ? 'not-allowed' : 'pointer',
-                        opacity: (!selectedPlacement || activeFly || isPlayerDisabled) ? 0.6 : 1,
-                        boxShadow: (!isPlayerDisabled && selectedPlacement)
+                        cursor: (!previewPlacement || activeFly || isPlayerDisabled) ? 'not-allowed' : 'pointer',
+                        opacity: (!previewPlacement || activeFly || isPlayerDisabled) ? 0.6 : 1,
+                        boxShadow: (!isPlayerDisabled && previewPlacement)
                           ? '0 0 10px rgba(74,222,128,0.6)'
                           : '0 2px 4px rgba(0,0,0,0.2)'
                       }}
                     >
-                      {selectedPlacement ? 'カードを設置する ➔' : '設置マスを選択してください'}
+                      {activeFly ? '設置中...' : previewPlacement ? 'カードを設置する ➔' : '設置マスをタップしてください'}
                     </button>
                   </div>
                 )}

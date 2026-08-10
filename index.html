@@ -18,6 +18,43 @@
     <title>PENTACLE III</title>
   </head>
   <body>
+    <!-- SW キャッシュ問題の自動修復（バンドルが壊れていてもHTML側から確実に実行される） -->
+    <script>
+      ;(function () {
+        if (!('serviceWorker' in navigator)) return
+
+        var isLocalhost = (
+          location.hostname === 'localhost' ||
+          location.hostname === '127.0.0.1' ||
+          location.hostname === '0.0.0.0'
+        )
+
+        if (isLocalhost) {
+          // ── 開発環境 ──
+          // localhostではSWが不要なため、残留しているSWをすべて削除してリロード。
+          // これにより古いキャッシュが原因の暗い画面バグが修正される。
+          navigator.serviceWorker.getRegistrations().then(function (regs) {
+            if (regs.length === 0) return // SWがなければ何もしない
+            Promise.all(regs.map(function (reg) { return reg.unregister() })).then(function () {
+              // SWを削除したらページを再読み込みしてキャッシュなしで起動
+              window.location.reload()
+            })
+          })
+        } else {
+          // ── 本番環境 ──
+          // 新しいSWがコントローラーになったら自動リロード（デッドロック解除）
+          navigator.serviceWorker.addEventListener('controllerchange', function () {
+            window.location.reload()
+          })
+          // 既存のSW登録すべてに対して更新チェックを強制実行
+          navigator.serviceWorker.getRegistrations().then(function (regs) {
+            regs.forEach(function (reg) {
+              reg.update().catch(function () {})
+            })
+          })
+        }
+      })()
+    </script>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

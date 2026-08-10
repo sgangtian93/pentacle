@@ -266,41 +266,41 @@ body {
 
 /* --- 直前アクション（設置・回転）用一体化カード外枠スタイル --- */
 
-/* 直前設置カード一体化枠（控えめなエメラルドグリーン） */
+/* 直前設置カード一体化枠（シアン：赤・青・黄すべてから色相が離れた水色系） */
 .last-placed-outline {
   position: absolute;
   pointer-events: none;
   z-index: 11;
-  border: 1.5px solid rgba(52, 211, 153, 0.5);
+  border: 2px solid rgba(6, 182, 212, 0.8);
   border-radius: 8px;
-  background-color: rgba(52, 211, 153, 0.05);
-  box-shadow: 0 0 4px rgba(52, 211, 153, 0.2);
+  background-color: rgba(6, 182, 212, 0.10);
+  box-shadow: 0 0 8px rgba(6, 182, 212, 0.45), inset 0 0 4px rgba(6, 182, 212, 0.1);
   box-sizing: border-box;
   transition: all 0.15s ease;
 }
 
-/* 直前回転カード一体化枠（控えめなマゼンタ/ピンク） */
+/* 直前回転カード一体化枠（ライムグリーン：赤から最も遠く、黄緑で黄とも区別できる） */
 .last-rotated-outline {
   position: absolute;
   pointer-events: none;
   z-index: 11;
-  border: 1.5px solid rgba(244, 114, 182, 0.5);
+  border: 2px solid rgba(132, 204, 22, 0.8);
   border-radius: 8px;
-  background-color: rgba(244, 114, 182, 0.05);
-  box-shadow: 0 0 4px rgba(244, 114, 182, 0.2);
+  background-color: rgba(132, 204, 22, 0.10);
+  box-shadow: 0 0 8px rgba(132, 204, 22, 0.45), inset 0 0 4px rgba(132, 204, 22, 0.1);
   box-sizing: border-box;
   transition: all 0.15s ease;
 }
 
-/* 直前設置＆回転カード一体化枠（控えめなバイオレット/パープル） */
+/* 直前設置＆回転カード一体化枠（バイオレット：赤・青・黄すべての中間で最も遠い紫系） */
 .last-both-outline {
   position: absolute;
   pointer-events: none;
   z-index: 12;
-  border: 2px solid rgba(192, 132, 252, 0.6);
+  border: 2px solid rgba(139, 92, 246, 0.85);
   border-radius: 8px;
-  background-color: rgba(192, 132, 252, 0.08);
-  box-shadow: 0 0 6px rgba(192, 132, 252, 0.3);
+  background-color: rgba(139, 92, 246, 0.12);
+  box-shadow: 0 0 10px rgba(139, 92, 246, 0.5), inset 0 0 4px rgba(139, 92, 246, 0.12);
   box-sizing: border-box;
   transition: all 0.15s ease;
 }

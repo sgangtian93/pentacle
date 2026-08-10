@@ -44,6 +44,8 @@ export const CardFlyAnimation: React.FC<Props> = ({ cardData, targetX, targetY, 
 
     // 二重着弾ガードをリセット
     hasImpactedRef.current = false
+    // フライ状態をリセット（前のアニメーションが残っていないようにする）
+    setIsFlying(false)
 
     const nextElem = document.getElementById('next-card-1')
     const targetElem = document.getElementById(`cell-${targetX}-${targetY}`)
@@ -64,39 +66,52 @@ export const CardFlyAnimation: React.FC<Props> = ({ cardData, targetX, targetY, 
       deltaY = (targetRect.top + targetRect.height / 2) - (nextRect.top + nextRect.height / 2)
     }
 
+    // 座標をセットしてDOMに描画させてからアニメーション開始する
+    // rAF を2重にネストすることで「描画コミット後」を確実に待つ
     setCoords({ startLeft, startTop, deltaX, deltaY })
 
-    // マウント直後に移動開始 (20ms)
-    const startTimer = setTimeout(() => {
-      setIsFlying(true)
-    }, 20)
+    let rafId1: number
+    let rafId2: number
+    let impactTimer: ReturnType<typeof setTimeout>
+    let completeTimer: ReturnType<typeof setTimeout>
 
-    // 移動完了 (20ms + 300ms = 320ms) と同時に着弾・盤面設置
-    const impactTimer = setTimeout(() => {
-      if (hasImpactedRef.current) return
-      hasImpactedRef.current = true
+    rafId1 = requestAnimationFrame(() => {
+      rafId2 = requestAnimationFrame(() => {
+        // DOMペイント後にトランジション開始
+        setIsFlying(true)
 
-      soundManager.playPlaceCard()
-      if (onImpactRef.current) {
-        onImpactRef.current()
-      }
-    }, 320)
+        // 移動完了 (300ms) と同時に着弾・盤面設置
+        impactTimer = setTimeout(() => {
+          if (hasImpactedRef.current) return
+          hasImpactedRef.current = true
 
-    // 着弾と同時にアニメーション要素を消去
-    const completeTimer = setTimeout(() => {
-      if (onCompleteRef.current) {
-        onCompleteRef.current()
-      }
-    }, 320)
+          soundManager.playPlaceCard()
+          if (onImpactRef.current) {
+            onImpactRef.current()
+          }
+        }, 300)
+
+        // 着弾後にアニメーション要素を消去（onImpact によるstate更新が完了してから消去）
+        completeTimer = setTimeout(() => {
+          if (onCompleteRef.current) {
+            onCompleteRef.current()
+          }
+        }, 360)
+      })
+    })
 
     return () => {
-      clearTimeout(startTimer)
+      cancelAnimationFrame(rafId1)
+      cancelAnimationFrame(rafId2)
       clearTimeout(impactTimer)
       clearTimeout(completeTimer)
     }
   }, [cardId, targetX, targetY])
 
-  if (!cardData || !coords) return null
+  if (!cardData) return null
+
+  // coords が確定するまでは非表示（ネクスト位置に透明で配置し、DOMに存在させておく）
+  const safeCoords = coords ?? { startLeft: -9999, startTop: -9999, deltaX: 0, deltaY: 0 }
 
   return (
     <div
@@ -114,8 +129,8 @@ export const CardFlyAnimation: React.FC<Props> = ({ cardData, targetX, targetY, 
       <div
         style={{
           position: 'fixed',
-          left: `${coords.startLeft}px`,
-          top: `${coords.startTop}px`,
+          left: `${safeCoords.startLeft}px`,
+          top: `${safeCoords.startTop}px`,
           width: '36px',
           backgroundColor: '#1f2937',
           border: '2px solid #3b82f6',
@@ -129,10 +144,10 @@ export const CardFlyAnimation: React.FC<Props> = ({ cardData, targetX, targetY, 
             ? '0 8px 20px rgba(37,99,235,0.7), 0 0 15px rgba(59,130,246,0.6)'
             : '0 2px 6px rgba(0,0,0,0.3)',
           transform: isFlying
-            ? `translate(${coords.deltaX}px, ${coords.deltaY}px) scale(1)`
+            ? `translate(${safeCoords.deltaX}px, ${safeCoords.deltaY}px) scale(1)`
             : 'translate(0, 0) scale(0.9)',
           transition: isFlying ? 'transform 0.30s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.30s ease' : 'none',
-          opacity: 1
+          opacity: coords ? 1 : 0
         }}
       >
         {/* 上色 */}
